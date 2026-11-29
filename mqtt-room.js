@@ -59,6 +59,9 @@
   }
 
   function request(client, base, enter) {
+    const closed = (snapshot) => snapshot?.code === enter.code && snapshot.closed === true;
+    const closedReply = { error: '这个房间已关闭，请重新创建或加入房间。' };
+    if (closed(client.roomSnapshot)) return Promise.resolve(closedReply);
     return new Promise((resolve) => {
       const timer = setTimeout(() => done(null), 2400);
       const topic = base + '/seat/' + enter.token;
@@ -67,10 +70,12 @@
         client.off('message', receive);
         resolve(result);
       }
-      function receive(channel, payload) {
-        if (topic !== channel) return;
+      function receive(channel, payload, packet) {
+        const snapshot = channel === base + '/snapshot' && packet.retain;
+        if (topic !== channel && !snapshot) return;
         const message = parse(payload);
-        if (message?.request === enter.id) done(message);
+        if (snapshot && closed(message)) done(closedReply);
+        else if (channel === topic && message?.request === enter.id) done(message);
       }
       client.on('message', receive);
       publish(client, base + '/input', enter);
@@ -228,10 +233,6 @@
         let client;
         try {
           client = await connect(candidate, [topic, base + '/snapshot']);
-          if (client.roomSnapshot?.closed) {
-            client.end(true);
-            continue;
-          }
           first = await request(client, base, { ...input, token, id: crypto.randomUUID() });
           if (first?.error) {
             client.end();
