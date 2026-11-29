@@ -61,10 +61,15 @@
       for (const p of this.data.players) p.rematch = false;
     }
 
-    remove(p, now) {
+    remove(p, now, expired = false) {
       const data = this.data;
       const peer = data.players.find((other) => other !== p);
       if (data.phase === 'playing' && peer) this.finish(peer, 'left', now);
+      if (expired && data.phase === 'result') {
+        const results = data.expiredResults ??= [];
+        results.push({ token: p.token, state: { ...this.view(p.token, now), closed: true } });
+        if (results.length > 8) results.shift();
+      }
       if (data.phase === 'countdown') this.resetCountdown();
       if (p === data.players[0]) {
         data.players = peer ? [peer] : [];
@@ -78,7 +83,7 @@
       const data = this.data;
       const guest = data.players[1];
       if (guest && now - guest.seen >= timeout) {
-        this.remove(guest, now);
+        this.remove(guest, now, true);
         return true;
       }
       if (data.phase === 'countdown') {
@@ -92,6 +97,14 @@
         }
       }
       return this.startIfReady(now);
+    }
+
+    rejectGuest(token, now) {
+      const previous = this.data.expiredResults?.find((entry) => entry.token === token);
+      return {
+        error: '座位已失效，请重新加入房间。',
+        state: previous ? { ...previous.state, now } : undefined,
+      };
     }
 
     action(token, { type, index, value }, now) {

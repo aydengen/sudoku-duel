@@ -76,6 +76,13 @@ function updateRoomUrl(code) {
   history.replaceState(null, '', url);
 }
 
+function leaveRoom() {
+  state = null;
+  saveSession(null);
+  updateRoomUrl();
+  showError();
+}
+
 function send(message) {
   if (socket?.readyState !== WebSocket.OPEN) return false;
   socket.send(JSON.stringify(message));
@@ -98,22 +105,20 @@ function connect() {
   connection.addEventListener('message', (event) => {
     const message = JSON.parse(event.data);
     if (message.type === 'error') {
-      if (session && pending) {
-        if (message.resumeRejected) {
-          saveSession(null);
-          state = null;
-        } else {
-          showError('暂时无法恢复座位，正在重试…');
-          setTimeout(() => {
-            if (socket === connection && session && pending) send({ ...session, type: 'resume' });
-          }, retry);
-          retry = Math.min(retry * 2, 5000);
-          render();
-          return;
-        }
+      if (message.resumeRejected) {
+        saveSession(null);
+        state = message.result || null;
+      } else if (session && pending) {
+        showError('暂时无法恢复座位，正在重试…');
+        setTimeout(() => {
+          if (socket === connection && session && pending) send({ ...session, type: 'resume' });
+        }, retry);
+        retry = Math.min(retry * 2, 5000);
+        render();
+        return;
       }
       pending = false;
-      showError(message.error);
+      showError(message.result ? '' : message.error);
     } else if (message.type === 'session') {
       const { code, name, token } = message;
       saveSession({ code, name, token });
@@ -126,10 +131,7 @@ function connect() {
       state = message;
       offset = message.now - Date.now();
     } else if (message.type === 'left') {
-      state = null;
-      saveSession(null);
-      updateRoomUrl();
-      showError();
+      leaveRoom();
     }
     render();
   });
@@ -250,7 +252,7 @@ function renderResult() {
     dd.textContent = player?.correct === total || i === 2 ? clockText(state.endAt - state.startAt) : '未完成';
     return [dt, dd];
   }));
-  $('rematch').disabled = !online() || pending || state.reconnecting || state.self.rematch || !state.opponent?.connected;
+  $('rematch').disabled = !online() || pending || state.closed || state.reconnecting || state.self.rematch || !state.opponent?.connected;
   buttonLabel('rematch', state.self.rematch ? '等待对手同意…' : '再来一局');
 }
 
@@ -323,6 +325,11 @@ $('share').addEventListener('click', async () => {
 $('ready').addEventListener('click', () => send({ type: 'ready' }));
 $('rematch').addEventListener('click', () => send({ type: 'rematch' }));
 $('leave').addEventListener('click', () => {
+  if (state?.closed && !session) {
+    leaveRoom();
+    render();
+    return;
+  }
   if (state?.phase === 'playing' && !window.confirm('退出将判负。确定退出吗？')) return;
   send({ type: 'leave' });
 });

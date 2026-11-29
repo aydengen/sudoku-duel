@@ -71,7 +71,7 @@
         resolve(result);
       }
       function receive(channel, payload, packet) {
-        const snapshot = channel === base + '/snapshot' && packet.retain;
+        const snapshot = channel === base + '/snapshot' && packet?.retain;
         if (topic !== channel && !snapshot) return;
         const message = parse(payload);
         if (snapshot && closed(message)) done(closedReply);
@@ -188,15 +188,18 @@
     }
 
     receiveGuest(message) {
+      if (!this.room) return;
       if (!slotPattern.test(message?.token || '') || !slotPattern.test(message.id || '') || message.token === this.token) return;
       if (this.seen.has(message.id)) return;
       this.seen.add(message.id);
       if (this.seen.size > 2000) this.seen.delete(this.seen.values().next().value);
       const now = Date.now();
       const topic = this.base + '/seat/' + message.token;
-      if (message.type === 'join' || message.type === 'resume') {
+      if (this.room.tick(now)) this.flush(now);
+      if (message.type !== 'join' && !this.room.data.players.some((player) => player.token === message.token)) {
+        publish(this.client, topic, { request: message.id, rejected: true, ...this.room.rejectGuest(message.token, now) });
+      } else if (message.type === 'join' || message.type === 'resume') {
         if (typeof message.name !== 'string' || !message.name.trim() || message.name.length > 16) return;
-        this.room.tick(now);
         const error = this.room.enter(message.type, message.name, message.token, now);
         publish(this.client, topic, { request: message.id, error, state: error ? undefined : this.room.view(message.token, now) });
         if (!error) this.flush(now);
@@ -251,6 +254,10 @@
         error.resumeRejected = input.type === 'resume' && Boolean(first?.error);
         throw error;
       }
+      if (first.rejected) {
+        this.emit({ type: 'error', error: first.error, resumeRejected: true, result: first.state });
+        return;
+      }
       Object.assign(this, { base, token, broker: index });
       const { name, code } = input;
       const client = this.client;
@@ -266,13 +273,19 @@
         }
       };
       client.on('message', (channel, payload) => {
+        if (channel !== topic || this.client !== client) return;
         const incoming = parse(payload);
-        if (channel === topic && incoming?.state?.code === code) update(incoming.state);
+        if (incoming?.rejected) {
+          clearInterval(this.timer);
+          this.client = this.token = null;
+          client.end();
+          this.emit({ type: 'error', error: incoming.error, resumeRejected: true, result: incoming.state });
+        } else if (incoming?.state?.code === code) update(incoming.state);
       });
       const ping = () => publish(client, base + '/input',
         { type: 'ping', token, id: crypto.randomUUID() });
       const disconnected = () => {
-        if (!this.reconnecting && !this.lastState.closed) {
+        if (this.client === client && !this.reconnecting && !this.lastState.closed) {
           this.reconnecting = true;
           this.emit({ ...this.lastState, reconnecting: true });
         }
