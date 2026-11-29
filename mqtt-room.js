@@ -10,7 +10,6 @@
   const slotPattern = /^[0-9a-f-]{36}$/;
   const namespace = (code) => 'sudoku-duel-ayden/v1/' + code;
   const lease = 20_000;
-  const deadline = 60_000;
   const qos = { qos: 1 };
 
   function newCode() {
@@ -254,6 +253,7 @@
       const update = (state) => {
         this.lastHost = Date.now();
         this.lastState = state;
+        this.reconnecting = false;
         this.emit(state);
         if (state.closed) {
           clearInterval(this.timer);
@@ -266,23 +266,21 @@
       });
       const ping = () => publish(client, base + '/input',
         { type: 'ping', token, id: crypto.randomUUID() });
+      const disconnected = () => {
+        if (!this.reconnecting && !this.lastState.closed) {
+          this.reconnecting = true;
+          this.emit({ ...this.lastState, reconnecting: true });
+        }
+      };
       client.on('connect', ping);
       this.emit({ type: 'session', code, name, token });
       const retained = client.roomSnapshot;
       update(retained?.code === code && retained.round === first.state.round && retained.now > first.state.now ?
         { ...first.state, puzzle: retained.puzzle, phase: retained.phase, startAt: retained.startAt } : first.state);
       if (first.state.closed) return;
+      client.on('offline', disconnected);
       this.timer = setInterval(() => {
-        const elapsed = Date.now() - this.lastHost;
-        if (elapsed > deadline) {
-          const result = this.lastState.phase === 'playing' ? {
-            phase: 'result', endAt: Date.now(), winner: this.lastState.self.id, reason: 'left',
-          } : {};
-          update({ ...this.lastState, ...result, peerLeft: true, opponent: null, closed: true });
-        } else if (elapsed > lease && this.lastState.opponent) {
-          this.emit({ ...this.lastState, now: Date.now(),
-            opponent: { ...this.lastState.opponent, connected: false } });
-        }
+        if (!client.connected || Date.now() - this.lastHost > lease) disconnected();
         ping();
       }, 4000);
     }

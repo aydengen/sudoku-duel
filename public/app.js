@@ -160,7 +160,7 @@ function select(i) {
 }
 
 function editable() {
-  return state?.phase === 'playing' && !state.closed && online() && !pending && selected >= 0 &&
+  return state?.phase === 'playing' && !state.closed && !state.reconnecting && online() && !pending && selected >= 0 &&
     !state.puzzle[selected] && !state.self.filled[selected];
 }
 
@@ -240,12 +240,12 @@ function renderResult() {
     dd.textContent = player?.correct === total || i === 2 ? clockText(state.endAt - state.startAt) : '未完成';
     return [dt, dd];
   }));
-  $('rematch').disabled = !online() || pending || state.self.rematch || !state.opponent?.connected;
+  $('rematch').disabled = !online() || pending || state.reconnecting || state.self.rematch || !state.opponent?.connected;
   buttonLabel('rematch', state.self.rematch ? '等待对手同意…' : '再来一局');
 }
 
 function render() {
-  const connected = online() && !pending;
+  const connected = online() && !pending && !state?.reconnecting;
   $('connection').classList.toggle('online', connected);
   $('connection').lastElementChild.textContent = connected ? '已连接' : superseded ? '连接已关闭' : state ? '正在重连' : '连接中';
   $('enter').disabled = !connected;
@@ -256,7 +256,7 @@ function render() {
   $('room-title').textContent = phase === 'lobby' ? '对局房间' : '数独竞速';
   $('room-meta').textContent = `房间 ${state.code} / ${levels[state.difficulty]}`;
   $('room-code').textContent = state.code;
-  $('leave').disabled = !connected;
+  $('leave').disabled = !online() || pending;
   const notice = !connected ? '连接断开，正在尝试恢复你的座位。' :
     state.peerLeft ? '对手已离开房间。' :
     opponent && !opponent.connected ? '对手暂时断开连接，可在 60 秒内返回。' : '';
