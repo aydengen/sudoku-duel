@@ -154,7 +154,7 @@ function createServer({ makePuzzle = generatePuzzle } = {}) {
       if (binary) return;
       try { message = JSON.parse(raw); } catch { return; }
       if (!message || typeof message !== 'object') return;
-      const fail = (error) => send(ws, { type: 'error', error });
+      const fail = (error, resumeRejected) => send(ws, { type: 'error', error, resumeRejected });
       const { type, index, value } = message;
       const { room, player } = ws;
       if (!player) {
@@ -171,11 +171,11 @@ function createServer({ makePuzzle = generatePuzzle } = {}) {
           rooms.set(code, target);
         } else {
           target = rooms.get(message.code);
-          if (!target) return fail('找不到这个房间，可能已经关闭。');
+          if (!target) return fail('找不到这个房间，可能已经关闭。', type === 'resume');
           if (type === 'resume') {
             const existing = target.players.find((other) =>
               other.token === message.token && other.name === name);
-            if (!existing) return fail('无法恢复这个座位，请重新加入。');
+            if (!existing) return fail('无法恢复这个座位，请重新加入。', true);
             const previous = existing.ws;
             attach(ws, target, existing);
             previous?.close(4001, 'Session replaced');

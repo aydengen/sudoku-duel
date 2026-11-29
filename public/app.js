@@ -87,21 +87,30 @@ function online() {
 }
 
 function connect() {
-  socket = new RoomSocket(socketUrl);
-  socket.addEventListener('open', () => {
-    retry = 500;
+  const connection = socket = new RoomSocket(socketUrl);
+  connection.addEventListener('open', () => {
     if (session) {
       pending = true;
       send({ ...session, type: 'resume' });
     }
     render();
   });
-  socket.addEventListener('message', (event) => {
+  connection.addEventListener('message', (event) => {
     const message = JSON.parse(event.data);
     if (message.type === 'error') {
       if (session && pending) {
-        saveSession(null);
-        state = null;
+        if (message.resumeRejected) {
+          saveSession(null);
+          state = null;
+        } else {
+          showError('暂时无法恢复座位，正在重试…');
+          setTimeout(() => {
+            if (socket === connection && session && pending) send({ ...session, type: 'resume' });
+          }, retry);
+          retry = Math.min(retry * 2, 5000);
+          render();
+          return;
+        }
       }
       pending = false;
       showError(message.error);
@@ -110,6 +119,7 @@ function connect() {
       saveSession({ code, name, token });
       updateRoomUrl(code);
       pending = false;
+      retry = 500;
       showError();
     } else if (message.type === 'state') {
       if (state?.round !== message.round) selected = -1;
@@ -123,7 +133,7 @@ function connect() {
     }
     render();
   });
-  socket.addEventListener('close', (event) => {
+  connection.addEventListener('close', (event) => {
     pending = false;
     if (event.code === 4001) {
       superseded = true;
@@ -247,7 +257,7 @@ function renderResult() {
 function render() {
   const connected = online() && !pending && !state?.reconnecting;
   $('connection').classList.toggle('online', connected);
-  $('connection').lastElementChild.textContent = connected ? '已连接' : superseded ? '连接已关闭' : state ? '正在重连' : '连接中';
+  $('connection').lastElementChild.textContent = connected ? '已连接' : superseded ? '连接已关闭' : state || session ? '正在重连' : '连接中';
   $('enter').disabled = !connected;
   $('lobby').hidden = !!state;
   $('room').hidden = !state;

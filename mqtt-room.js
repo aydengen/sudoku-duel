@@ -133,7 +133,7 @@
           } else await this.guest(input);
         }
       } catch (error) {
-        this.emit({ type: 'error', error: error.message });
+        this.emit({ type: 'error', error: error.message, resumeRejected: error.resumeRejected === true });
       } finally { this.joining = false; }
     }
 
@@ -245,7 +245,11 @@
           client.end(true);
         } catch { client?.end(true); }
       }
-      if (!first?.state) throw new Error(first?.error || '找不到这个房间。请确认房号以及房主仍在线。');
+      if (!first?.state) {
+        const error = new Error(first?.error || '找不到这个房间。请确认房号以及房主仍在线。');
+        error.resumeRejected = input.type === 'resume' && Boolean(first?.error);
+        throw error;
+      }
       Object.assign(this, { base, token, broker: index });
       const { name, code } = input;
       const client = this.client;
