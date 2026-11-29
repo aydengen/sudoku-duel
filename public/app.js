@@ -11,6 +11,7 @@ try { session = JSON.parse(sessionStorage.getItem(storageKey)); } catch {}
 if (invitation && session?.code !== invitation) session = null;
 let state = null;
 let practiceSolution = null;
+let deferredDuelState = null;
 let socket;
 let retry = 500;
 let pending = false;
@@ -133,13 +134,30 @@ function online() {
   return socket?.readyState === WebSocket.OPEN;
 }
 
+function deviceOffline() {
+  return Boolean(globalThis.MqttRoomSocket) && !navigator.onLine;
+}
+
+function canPractice() {
+  return !state && (session ? deviceOffline() : !pending);
+}
+
+function resumeSession() {
+  if (session && !pending && !practiceSolution && !deviceOffline()) {
+    pending = send({ ...session, type: 'resume' });
+  }
+}
+
+function receiveDuelState(next) {
+  if (practiceSolution) deferredDuelState = next;
+  else if (next) receiveState(next);
+  else state = null;
+}
+
 function connect() {
   const connection = socket = new RoomSocket(socketUrl);
   connection.addEventListener('open', () => {
-    if (session) {
-      pending = true;
-      send({ ...session, type: 'resume' });
-    }
+    resumeSession();
     render();
   });
   connection.addEventListener('message', (event) => {
@@ -147,19 +165,26 @@ function connect() {
     if (message.type === 'error') {
       if (message.resumeRejected) {
         saveSession(null);
-        if (message.result) receiveState(message.result);
-        else state = null;
+        receiveDuelState(message.result || null);
       } else if (session && pending) {
+        if (deviceOffline() || practiceSolution) {
+          pending = false;
+          render();
+          return;
+        }
         showError('暂时无法恢复座位，正在重试…');
         setTimeout(() => {
-          if (socket === connection && session && pending) send({ ...session, type: 'resume' });
+          if (socket !== connection || !session || !pending) return;
+          pending = false;
+          resumeSession();
+          render();
         }, retry);
         retry = Math.min(retry * 2, 5000);
         render();
         return;
       }
       pending = false;
-      showError(message.result ? '' : message.error);
+      if (!practiceSolution) showError(message.result ? '' : message.error);
     } else if (message.type === 'session') {
       const { code, name, token } = message;
       saveSession({ code, name, token });
@@ -168,7 +193,7 @@ function connect() {
       retry = 500;
       showError();
     } else if (message.type === 'state') {
-      receiveState(message);
+      receiveDuelState(message);
     } else if (message.type === 'left') {
       leaveRoom();
     }
@@ -388,12 +413,12 @@ function placeResult(visible) {
 
 function render() {
   const connected = online() && !pending && !state?.reconnecting;
-  const offline = globalThis.MqttRoomSocket && !navigator.onLine;
+  const offline = deviceOffline();
   $('connection').classList.toggle('online', connected && !offline);
   $('connection').lastElementChild.textContent = practiceSolution ? '单人练习' : offline ? '离线' :
     connected ? '已连接' : superseded ? '连接已关闭' : state || session ? '正在重连' : '连接中';
   $('enter').disabled = !connected || offline;
-  $('practice').disabled = !!session || pending;
+  $('practice').disabled = !canPractice();
   $('lobby').hidden = !!state;
   $('room').hidden = !state;
   if (!state) return placeResult(false);
@@ -469,7 +494,7 @@ $('share').addEventListener('click', async () => {
 });
 $('ready').addEventListener('click', () => send({ type: 'ready' }));
 $('practice').addEventListener('click', () => {
-  if (!state && !session && !pending) startPractice();
+  if (canPractice()) startPractice();
 });
 $('rematch').addEventListener('click', () => practiceSolution ? startPractice() : send({ type: 'rematch' }));
 $('result-dialog').addEventListener('close', () => {
@@ -482,6 +507,9 @@ $('leave').addEventListener('click', () => {
   if (practiceSolution) {
     practiceSolution = null;
     state = null;
+    receiveDuelState(deferredDuelState);
+    deferredDuelState = null;
+    if (!state) resumeSession();
     render();
     return;
   }
@@ -521,7 +549,10 @@ document.addEventListener('keydown', (event) => {
 
 if (globalThis.MqttRoomSocket) {
   $('practice-entry').hidden = false;
-  window.addEventListener('online', render);
+  window.addEventListener('online', () => {
+    if (!state) resumeSession();
+    render();
+  });
   window.addEventListener('offline', render);
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
