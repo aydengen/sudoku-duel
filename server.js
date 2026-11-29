@@ -56,13 +56,17 @@ function createServer({ makePuzzle = generatePuzzle } = {}) {
   }
 
   function broadcast(room) {
+    const now = performance.now();
+    const revealed = room.phase === 'playing' || room.phase === 'result';
     for (const self of room.players) {
       send(self.ws, {
         type: 'state', code: room.code, difficulty: room.difficulty, phase: room.phase,
-        now: Date.now(), startAt: room.startAt, endAt: room.endAt,
-        round: room.round, puzzle: room.phase === 'lobby' ? null : room.puzzle,
+        countdownMs: room.phase === 'countdown' ? Math.max(0, room.countdownAt - now) : 0,
+        elapsedMs: room.phase === 'playing' ? now - room.playAt : room.elapsedMs,
+        round: room.round + Number(room.phase === 'countdown'), puzzle: revealed ? room.puzzle : null,
+        series: room.series.map(({ name, wins }) => ({ name, wins })),
         winner: room.winner, reason: room.reason, peerLeft: room.peerLeft,
-        self: { id: self.id, board: self.board, filled: filled(self, room), ...stats(self) },
+        self: { id: self.id, board: revealed ? self.board : null, filled: filled(self, room), ...stats(self) },
         opponent: (() => {
           const peer = room.players.find((player) => player !== self);
           return peer ? { ...stats(peer), filled: filled(peer, room) } : null;
@@ -83,14 +87,14 @@ function createServer({ makePuzzle = generatePuzzle } = {}) {
   function clearCountdown(room) {
     clearTimeout(room.timer);
     room.phase = 'lobby';
-    room.startAt = null;
     room.players.forEach((player) => { player.ready = false; });
   }
 
   function finish(room, winner, reason) {
     room.phase = 'result';
-    room.endAt = Date.now();
+    room.elapsedMs = performance.now() - room.playAt;
     room.winner = winner.id;
+    room.series.find(({ id }) => id === winner.id).wins++;
     room.reason = reason;
     room.players.forEach((player) => { player.rematch = false; });
   }
@@ -112,17 +116,26 @@ function createServer({ makePuzzle = generatePuzzle } = {}) {
 
   function startCountdown(room) {
     Object.assign(room, makePuzzle(room.difficulty), {
-      phase: 'countdown', startAt: Date.now() + 3000, endAt: null,
-      winner: null, reason: null, round: room.round + 1,
+      phase: 'countdown', countdownAt: performance.now() + 3000, elapsedMs: 0,
+      winner: null, reason: null,
     });
     for (const player of room.players) {
       Object.assign(player, { board: Array(81).fill(0), mistakes: 0, correct: 0, rematch: false });
     }
     room.timer = setTimeout(() => {
       room.phase = 'playing';
+      room.playAt = performance.now();
+      room.round++;
       broadcast(room);
     }, 3000);
     room.timer.unref();
+  }
+
+  function startIfReady(room) {
+    const vote = room.phase === 'lobby' ? 'ready' : room.phase === 'result' ? 'rematch' : null;
+    if (vote && room.players.length === 2 && room.players.every((player) => player.ws && player[vote])) {
+      startCountdown(room);
+    }
   }
 
   function attach(ws, room, player) {
@@ -131,6 +144,7 @@ function createServer({ makePuzzle = generatePuzzle } = {}) {
     ws.room = room;
     ws.player = player;
     room.peerLeft = false;
+    startIfReady(room);
     send(ws, { type: 'session', code: room.code, name: player.name, token: player.token });
     broadcast(room);
   }
@@ -189,13 +203,13 @@ function createServer({ makePuzzle = generatePuzzle } = {}) {
         const next = { id: randomUUID(), token: randomUUID(), name, ready: false,
           board: Array(81).fill(0), mistakes: 0, correct: 0, rematch: false };
         target.players.push(next);
+        target.round = 0;
+        target.series = target.players.map(({ id, name }) => ({ id, name, wins: 0 }));
         attach(ws, target, next);
         return;
       }
 
       if (player.ws !== ws) return;
-      const all = (key) => room.players.length === 2 &&
-        room.players.every((other) => other.ws && other[key]);
       if (type === 'leave') {
         ws.room = ws.player = null;
         player.ws = null;
@@ -203,11 +217,11 @@ function createServer({ makePuzzle = generatePuzzle } = {}) {
         send(ws, { type: 'left' });
       } else if (type === 'ready' && room.phase === 'lobby') {
         player.ready = true;
-        if (all('ready')) startCountdown(room);
+        startIfReady(room);
         broadcast(room);
       } else if (type === 'rematch' && room.phase === 'result') {
         player.rematch = true;
-        if (all('rematch')) startCountdown(room);
+        startIfReady(room);
         broadcast(room);
       } else if (type === 'move' && room.phase === 'playing' &&
           Number.isInteger(index) && index >= 0 && index < 81 &&

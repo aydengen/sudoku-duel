@@ -17,7 +17,13 @@ let superseded = false;
 let selected = -1;
 let difficulty = 'medium';
 let mode = 'create';
-let offset = 0;
+let clockAt = 0;
+let elapsed = 0;
+let notesMode = false;
+let modalDismissed = false;
+const notes = Array.from({ length: 81 }, () => new Set());
+const mobile = matchMedia('(max-width: 759px)');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const cells = Array.from({ length: 81 }, (_, i) => {
   const cell = document.createElement('button');
@@ -36,6 +42,38 @@ const pad = Array.from({ length: 9 }, (_, i) => {
   $('pad').append(button);
   return button;
 });
+const erase = document.createElement('button');
+erase.type = 'button';
+erase.id = 'erase';
+erase.textContent = '⌫';
+erase.setAttribute('aria-label', '清除选中格');
+$('pad').append(erase);
+
+function receiveState(next) {
+  const previous = state;
+  if (next.phase === 'countdown' && (previous?.phase !== 'countdown' || previous.round !== next.round) ||
+      next.phase === 'playing' && previous?.round !== next.round) {
+    selected = -1;
+    notes.forEach((cell) => cell.clear());
+    notesMode = false;
+  }
+  if (previous?.phase !== 'result' && next.phase === 'result') modalDismissed = false;
+  const now = performance.now();
+  const live = next.phase === 'playing';
+  const continuous = live && previous?.phase === 'playing' && next.round === previous.round;
+  elapsed = Math.max(next.elapsedMs || 0,
+    continuous ? elapsed + (previous.reconnecting ? 0 : now - clockAt) : 0);
+  clockAt = now;
+  state = next;
+  if (next.self.mistakes > (previous?.self.mistakes ?? 0) && !reducedMotion.matches) {
+    const index = next.self.board?.findIndex((value, i) =>
+      value && !next.self.filled[i] && value !== previous?.self.board?.[i]);
+    if (index >= 0) cells[index].animate([
+      { transform: 'translateX(0)' }, { transform: 'translateX(-3px)' },
+      { transform: 'translateX(3px)' }, { transform: 'translateX(0)' },
+    ], { duration: 210 });
+  }
+}
 
 function showError(message = '') {
   $('error').textContent = message;
@@ -77,6 +115,7 @@ function updateRoomUrl(code) {
 }
 
 function leaveRoom() {
+  placeResult(false);
   state = null;
   saveSession(null);
   updateRoomUrl();
@@ -107,7 +146,8 @@ function connect() {
     if (message.type === 'error') {
       if (message.resumeRejected) {
         saveSession(null);
-        state = message.result || null;
+        if (message.result) receiveState(message.result);
+        else state = null;
       } else if (session && pending) {
         showError('暂时无法恢复座位，正在重试…');
         setTimeout(() => {
@@ -127,9 +167,7 @@ function connect() {
       retry = 500;
       showError();
     } else if (message.type === 'state') {
-      if (state?.round !== message.round) selected = -1;
-      state = message;
-      offset = message.now - Date.now();
+      receiveState(message);
     } else if (message.type === 'left') {
       leaveRoom();
     }
@@ -156,13 +194,14 @@ function clockText(ms) {
 }
 
 function updateClock() {
-  if (!state?.startAt) return;
-  const now = Date.now() + offset;
+  if (!state) return;
+  const since = performance.now() - clockAt;
   if (state.phase === 'countdown') {
-    const count = String(Math.max(1, Math.ceil((state.startAt - now) / 1000)));
+    const count = String(Math.max(1, Math.ceil(((state.countdownMs || 0) - since) / 1000)));
     if ($('count').textContent !== count) $('count').textContent = count;
   }
-  $('clock').textContent = clockText((state.endAt || now) - state.startAt);
+  const timed = state.phase === 'playing' && !state.reconnecting;
+  $('clock').textContent = clockText(elapsed + (timed ? since : 0));
 }
 
 function select(i) {
@@ -177,31 +216,68 @@ function editable() {
 }
 
 function move(value) {
-  if (editable()) send({ type: 'move', index: selected, value });
+  if (!editable()) return;
+  const pencil = notes[selected];
+  if (value === 0 && pencil.size) {
+    pencil.clear();
+    renderBoard();
+  } else if (notesMode && value !== 0) {
+    if (state.self.board[selected]) return;
+    if (pencil.has(value)) pencil.delete(value);
+    else pencil.add(value);
+    renderBoard();
+  } else {
+    pencil.clear();
+    send({ type: 'move', index: selected, value });
+  }
 }
+
+const boxIndex = (i) => Math.floor(i / 27) * 3 + Math.floor(i % 9 / 3);
 
 function renderBoard() {
   const { puzzle, self, phase } = state;
   const active = phase === 'playing';
-  const selectedValue = puzzle[selected] || self.board[selected];
+  const selectedValue = puzzle?.[selected] || self.board?.[selected];
+  const counts = Array(10).fill(0);
   for (const [i, cell] of cells.entries()) {
-    const value = puzzle[i] || self.board[i];
-    const wrong = value && !puzzle[i] && !self.filled[i];
-    cell.textContent = value || '';
-    cell.classList.toggle('given', !!puzzle[i]);
+    const given = puzzle?.[i];
+    const value = given || self.board?.[i];
+    const wrong = value && !given && !self.filled[i];
+    if (value && !wrong) counts[value]++;
+    if (value || !puzzle || !notes[i].size) cell.textContent = value || '';
+    else {
+      const marks = document.createElement('span');
+      marks.className = 'pencil-marks';
+      marks.setAttribute('aria-hidden', 'true');
+      for (let digit = 1; digit <= 9; digit++) {
+        const mark = document.createElement('span');
+        mark.textContent = notes[i].has(digit) ? digit : '';
+        marks.append(mark);
+      }
+      cell.replaceChildren(marks);
+    }
+    cell.classList.toggle('given', !!given);
     cell.classList.toggle('related', selected >= 0 &&
-      (Math.floor(i / 9) === Math.floor(selected / 9) || i % 9 === selected % 9));
+      (Math.floor(i / 9) === Math.floor(selected / 9) || i % 9 === selected % 9 || boxIndex(i) === boxIndex(selected)));
     cell.classList.toggle('same', !!selectedValue && value === selectedValue);
     cell.classList.toggle('selected', i === selected);
     cell.classList.toggle('wrong', !!wrong);
     cell.disabled = !active;
     cell.tabIndex = i === (selected < 0 ? 0 : selected) ? 0 : -1;
     cell.setAttribute('aria-pressed', i === selected);
-    cell.setAttribute('aria-label', `第 ${Math.floor(i / 9) + 1} 行，第 ${i % 9 + 1} 列，${value || '空'}${wrong ? '，错误' : puzzle[i] ? '，题目' : ''}`);
+    const detail = value || (puzzle && notes[i].size ? '笔记 ' + [...notes[i]].sort().join('、') : '空');
+    cell.setAttribute('aria-label', `第 ${Math.floor(i / 9) + 1} 行，第 ${i % 9 + 1} 列，${detail}${wrong ? '，错误' : given ? '，题目' : ''}`);
   }
   const enabled = editable();
-  pad.forEach((button) => { button.disabled = !enabled; });
-  $('erase').disabled = !enabled || !self.board[selected];
+  pad.forEach((button, i) => {
+    button.disabled = !enabled || (notesMode && !!self.board[selected]);
+    button.classList.toggle('completed', counts[i + 1] === 9);
+    button.setAttribute('aria-label', i + 1 + (counts[i + 1] === 9 ? '（已填齐）' : ''));
+  });
+  erase.disabled = !enabled || (!self.board[selected] && !notes[selected].size);
+  $('notes').disabled = !active || state.reconnecting || !online() || pending;
+  $('notes').setAttribute('aria-pressed', notesMode);
+  $('board-help').textContent = notesMode ? '笔记模式 · 候选数字不会计入错误。' : '先选格子，再输入数字。';
 }
 
 function seat(player, isSelf) {
@@ -215,6 +291,10 @@ function seat(player, isSelf) {
   return element;
 }
 
+function percent(player, total) {
+  return total ? Math.round((player?.correct || 0) * 100 / total) : 0;
+}
+
 function score(player, isSelf, total) {
   const element = document.createElement('div');
   const top = document.createElement('div');
@@ -223,11 +303,10 @@ function score(player, isSelf, total) {
   const progress = document.createElement('progress');
   element.className = 'stat';
   top.className = 'stat-top';
-  const percent = Math.round((player?.correct || 0) * 100 / total);
   name.textContent = player ? player.name + (isSelf ? '（你）' : '') : '搭档';
-  mistakes.textContent = `${percent}% · 错误 ${player?.mistakes || 0}/3`;
+  mistakes.textContent = `${percent(player, total)}% · 错误 ${player?.mistakes || 0}/3`;
   progress.max = 100;
-  progress.value = percent;
+  progress.value = percent(player, total);
   progress.setAttribute('aria-label', name.textContent + '的正确进度');
   top.append(name, mistakes);
   element.append(top, progress);
@@ -236,6 +315,8 @@ function score(player, isSelf, total) {
 
 function renderResult() {
   const won = state.winner === state.self.id;
+  $('result').classList.toggle('win', won);
+  $('result').classList.toggle('loss', !won);
   $('verdict').textContent = won ? '胜利！' : '失败';
   $('reason').textContent = {
     solved: won ? '你率先解开了数独。' : '对手率先解开了数独。',
@@ -243,17 +324,31 @@ function renderResult() {
     left: won ? '对手已离开对局。' : '你已离开对局。',
   }[state.reason];
   const total = state.puzzle.filter((digit) => !digit).length;
-  const times = [[state.self.name + '（你）', state.self], [state.opponent?.name ?? '对手', state.opponent],
-    ['本局用时', null]];
-  $('result-times').replaceChildren(...times.flatMap(([name, player], i) => {
+  const times = [[state.self.name + '（你）', state.self], [state.opponent?.name ?? '对手', state.opponent]];
+  $('result-times').replaceChildren(...times.flatMap(([name, player]) => {
     const dt = document.createElement('dt');
     const dd = document.createElement('dd');
     dt.textContent = name;
-    dd.textContent = player?.correct === total || i === 2 ? clockText(state.endAt - state.startAt) : '未完成';
+    dd.textContent = player ? `${percent(player, total)}% 完成度 · ${clockText(state.elapsedMs || 0)}` : '—';
     return [dt, dd];
   }));
   $('rematch').disabled = !online() || pending || state.closed || state.reconnecting || state.self.rematch || !state.opponent?.connected;
+  $('rematch-note').hidden = !state.opponent?.rematch || state.closed;
   buttonLabel('rematch', state.self.rematch ? '等待对手同意…' : '再来一局');
+}
+
+function placeResult(visible) {
+  const panel = $('result');
+  const dialog = $('result-dialog');
+  const popup = visible && mobile.matches && !modalDismissed;
+  $('mobile-result').hidden = !visible || !mobile.matches || popup;
+  $('desktop-result').hidden = !visible || mobile.matches;
+  if (!popup && dialog.open) dialog.close();
+  panel.hidden = !visible;
+  if (!visible) return;
+  const target = popup ? dialog : mobile.matches ? $('mobile-result') : $('desktop-result');
+  if (panel.parentElement !== target) target.append(panel);
+  if (popup && !dialog.open) dialog.showModal();
 }
 
 function render() {
@@ -263,11 +358,14 @@ function render() {
   $('enter').disabled = !connected;
   $('lobby').hidden = !!state;
   $('room').hidden = !state;
-  if (!state) return;
+  if (!state) return placeResult(false);
   const { phase, self, opponent } = state;
   $('room-title').textContent = phase === 'lobby' ? '对局房间' : '数独竞速';
   $('room-meta').textContent = `房间 ${state.code} / ${levels[state.difficulty]}`;
   $('room-code').textContent = state.code;
+  $('series').hidden = !state.round || !state.series?.length;
+  $('series').textContent = `第 ${state.round} 局 · ` + (state.series || [])
+    .map(({ name, wins }, i) => i ? `${wins} ${name}` : `${name} ${wins}`).join(' : ');
   $('leave').disabled = !online() || pending;
   const notice = !connected ? '连接断开，正在尝试恢复你的座位。' :
     state.peerLeft ? '对手已离开房间。' :
@@ -277,6 +375,7 @@ function render() {
   $('waiting').hidden = phase !== 'lobby';
   $('match').hidden = phase === 'lobby';
   if (phase === 'lobby') {
+    placeResult(false);
     $('waiting-copy').textContent = opponent ? '双方准备后，同一道题会同时开始。' : '把邀请链接发给你的搭档。';
     $('seats').replaceChildren(seat(self, true), seat(opponent, false));
     $('ready').disabled = !connected || state.closed || self.ready;
@@ -284,15 +383,17 @@ function render() {
     return;
   }
   $('countdown').hidden = phase !== 'countdown';
-  $('result').hidden = phase !== 'result';
+  $('board').classList.toggle('unrevealed', !state.puzzle);
   renderBoard();
   updateClock();
-  const total = state.puzzle.filter((digit) => !digit).length;
+  const total = state.puzzle?.filter((digit) => !digit).length || 0;
   $('score').replaceChildren(score(self, true, total), score(opponent, false, total));
+  $('duel-strip').replaceChildren(score(self, true, total), score(opponent, false, total));
   for (const [i, cell] of mini.entries()) {
-    cell.className = state.puzzle[i] ? 'clue' : opponent?.filled[i] ? 'filled' : '';
+    cell.className = state.puzzle?.[i] ? 'clue' : opponent?.filled[i] ? 'filled' : '';
   }
   if (phase === 'result') renderResult();
+  placeResult(phase === 'result');
 }
 
 $('create-tab').addEventListener('click', () => setMode('create'));
@@ -324,6 +425,12 @@ $('share').addEventListener('click', async () => {
 });
 $('ready').addEventListener('click', () => send({ type: 'ready' }));
 $('rematch').addEventListener('click', () => send({ type: 'rematch' }));
+$('result-dialog').addEventListener('close', () => {
+  if (state?.phase !== 'result' || !mobile.matches || $('result-dialog').open) return;
+  modalDismissed = true;
+  placeResult(true);
+});
+mobile.addEventListener('change', () => placeResult(state?.phase === 'result'));
 $('leave').addEventListener('click', () => {
   if (state?.closed && !session) {
     leaveRoom();
@@ -334,6 +441,10 @@ $('leave').addEventListener('click', () => {
   send({ type: 'leave' });
 });
 $('erase').addEventListener('click', () => move(0));
+$('notes').addEventListener('click', () => {
+  notesMode = !notesMode;
+  renderBoard();
+});
 document.addEventListener('keydown', (event) => {
   if (state?.phase !== 'playing' || event.ctrlKey || event.metaKey || event.altKey) return;
   const directions = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -9, ArrowDown: 9 };
@@ -350,6 +461,8 @@ document.addEventListener('keydown', (event) => {
   } else if (['Backspace', 'Delete', '0'].includes(event.key)) {
     event.preventDefault();
     move(0);
+  } else if (event.key.toLowerCase() === 'n' && !$('notes').disabled) {
+    $('notes').click();
   }
 });
 

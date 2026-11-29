@@ -11,6 +11,7 @@
   const namespace = (code) => 'sudoku-duel-ayden/v1/' + code;
   const lease = 20_000;
   const qos = { qos: 1 };
+  const monotonic = () => performance.now();
 
   function newCode() {
     return Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) =>
@@ -128,13 +129,13 @@
         if (input.type === 'create') {
           const code = newCode();
           const token = crypto.randomUUID();
-          const room = StaticRoom.create(code, input.name, token, input.difficulty, Date.now(), generatePuzzle);
+          const room = StaticRoom.create(code, input.name, token, input.difficulty, Date.now(), generatePuzzle, monotonic);
           await this.host(room, token);
         } else {
           if (!codePattern.test(input.code)) throw new Error('请输入有效的 6 位房间号。');
           const saved = input.type === 'resume' ? JSON.parse(localStorage.getItem(storage(input.code)) || 'null') : null;
           if (saved?.room?.players[0]?.token === input.token && saved) {
-            await this.host(new StaticRoom(saved.room, generatePuzzle), input.token, saved.broker);
+            await this.host(new StaticRoom(saved.room, generatePuzzle, monotonic), input.token, saved.broker);
           } else await this.guest(input);
         }
       } catch (error) {
@@ -197,7 +198,7 @@
       const topic = this.base + '/seat/' + message.token;
       if (this.room.tick(now)) this.flush(now);
       if (message.type !== 'join' && !this.room.data.players.some((player) => player.token === message.token)) {
-        publish(this.client, topic, { request: message.id, rejected: true, ...this.room.rejectGuest(message.token, now) });
+        publish(this.client, topic, { request: message.id, rejected: true, ...this.room.rejectGuest(message.token) });
       } else if (message.type === 'join' || message.type === 'resume') {
         if (typeof message.name !== 'string' || !message.name.trim() || message.name.length > 16) return;
         const error = this.room.enter(message.type, message.name, message.token, now);
@@ -215,10 +216,10 @@
       const host = room.data.players.find((p) => p.token === token);
       if (host) host.seen = now;
       const closed = room.data.closed;
+      const snapshot = room.view(null, now);
       if (closed) localStorage.removeItem(storage(room.data.code));
       else localStorage.setItem(storage(room.data.code), JSON.stringify({ room: room.data, broker: this.broker }));
       if (!closed) this.emit(room.view(token, now));
-      const snapshot = room.view(null, now);
       publish(client, base + '/snapshot', snapshot, true);
       const guest = room.data.players.find((p) => p.token !== token);
       if (guest) publish(client, base + '/seat/' + guest.token, { state: room.view(guest.token, now) },
@@ -292,9 +293,7 @@
       };
       client.on('connect', ping);
       this.emit({ type: 'session', code, name, token });
-      const retained = client.roomSnapshot;
-      update(retained?.code === code && retained.round === first.state.round && retained.now > first.state.now ?
-        { ...first.state, puzzle: retained.puzzle, phase: retained.phase, startAt: retained.startAt } : first.state);
+      update(first.state);
       if (first.state.closed) return;
       client.on('offline', disconnected);
       this.timer = setInterval(() => {

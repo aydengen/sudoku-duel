@@ -79,7 +79,9 @@ test('two players share a real-time room, race, reconnect, and rematch', { timeo
   await b.state('lobby', (state) => state.opponent.ready);
   b.send('ready');
   const countdown = await a.state('countdown');
-  assert.ok(countdown.startAt - countdown.now > 2900);
+  assert.ok(countdown.countdownMs > 2900);
+  assert.equal(countdown.puzzle, null);
+  assert.equal(countdown.self.board, null);
   const [first, second] = await Promise.all([a.state('playing'), b.state('playing')]);
   assert.deepEqual(first.puzzle, second.puzzle);
   assert.equal(first.difficulty, 'hard');
@@ -101,7 +103,8 @@ test('two players share a real-time room, race, reconnect, and rematch', { timeo
   assert.equal(win.reason, 'solved');
   assert.equal(win.winner, win.self.id);
   assert.notEqual(loss.winner, loss.self.id);
-  assert.ok(win.endAt >= win.startAt);
+  assert.ok(win.elapsedMs >= 0);
+  assert.deepEqual(win.series, [{ name: '小林', wins: 1 }, { name: '小夏', wins: 0 }]);
   a2.send('rematch');
   await b.state('result', (state) => state.opponent.rematch);
   b.send('rematch');

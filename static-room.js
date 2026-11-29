@@ -4,16 +4,17 @@
   const levels = ['easy', 'medium', 'hard'];
 
   class StaticRoom {
-    constructor(data, createPuzzle) {
+    constructor(data, createPuzzle, clock = (now) => now) {
       this.data = data;
       this.createPuzzle = createPuzzle;
+      this.clock = clock;
     }
 
-    static create(code, name, token, difficulty, now, createPuzzle) {
+    static create(code, name, token, difficulty, now, createPuzzle, clock) {
       return new StaticRoom({
         code, difficulty: levels.includes(difficulty) ? difficulty : 'medium',
         phase: 'lobby', round: 0, players: [seat(name, token, now)],
-      }, createPuzzle);
+      }, createPuzzle, clock);
     }
 
     enter(type, name, token, now) {
@@ -30,21 +31,24 @@
       if (data.players.some((p) => p.name === name)) return '此昵称已在房间中。';
       if (data.phase === 'result') this.resetCountdown();
       data.players.push(seat(name, token, now));
+      data.round = 0;
+      data.series = data.players.map(({ id, name }) => ({ id, name, wins: 0 }));
       data.peerLeft = false;
       return '';
     }
 
     resetCountdown() {
-      Object.assign(this.data, { phase: 'lobby', startAt: null });
+      Object.assign(this.data, { phase: 'lobby', countdownMs: 0 });
       for (const p of this.data.players) p.ready = false;
     }
 
     start(now) {
       const data = this.data;
       Object.assign(data, this.createPuzzle(data.difficulty), {
-        phase: 'countdown', startAt: now + 3000, endAt: null,
-        winner: null, reason: null, round: data.round + 1,
+        phase: 'countdown', countdownMs: 3000, elapsedMs: 0,
+        winner: null, reason: null,
       });
+      this.lastTick = this.clock(now);
       for (const p of data.players) Object.assign(p, { board: Array(81).fill(0), mistakes: 0, correct: 0, rematch: false });
     }
 
@@ -57,8 +61,19 @@
     }
 
     finish(winner, reason, now) {
-      Object.assign(this.data, { phase: 'result', endAt: now, winner: winner.id, reason });
+      this.updateClock(now);
+      Object.assign(this.data, { phase: 'result', winner: winner.id, reason });
+      this.data.series ??= this.data.players.map(({ id, name }) => ({ id, name, wins: 0 }));
+      this.data.series.find(({ id }) => id === winner.id).wins++;
       for (const p of this.data.players) p.rematch = false;
+    }
+
+    updateClock(now) {
+      const tick = this.clock(now);
+      const delta = Math.max(0, tick - (this.lastTick ?? tick));
+      this.lastTick = tick;
+      if (this.data.phase === 'countdown') this.data.countdownMs = Math.max(0, (this.data.countdownMs ?? 3000) - delta);
+      if (this.data.phase === 'playing') this.data.elapsedMs = (this.data.elapsedMs ?? 0) + delta;
     }
 
     remove(p, now, expired = false) {
@@ -80,6 +95,7 @@
     }
 
     tick(now) {
+      this.updateClock(now);
       const data = this.data;
       const guest = data.players[1];
       if (guest && now - guest.seen >= timeout) {
@@ -91,19 +107,20 @@
           this.resetCountdown();
           return true;
         }
-        if (now >= data.startAt) {
+        if (!data.countdownMs) {
           data.phase = 'playing';
+          data.round++;
           return true;
         }
       }
       return this.startIfReady(now);
     }
 
-    rejectGuest(token, now) {
+    rejectGuest(token) {
       const previous = this.data.expiredResults?.find((entry) => entry.token === token);
       return {
         error: '座位已失效，请重新加入房间。',
-        state: previous ? { ...previous.state, now } : undefined,
+        state: previous?.state,
       };
     }
 
@@ -137,16 +154,21 @@
     }
 
     view(token, now) {
-      const { code, difficulty, phase, startAt, endAt, round, puzzle, solution, winner, reason, peerLeft, closed } = this.data;
+      this.updateClock(now);
+      const { code, difficulty, phase, round, puzzle, solution, winner, reason, peerLeft, closed,
+        countdownMs, elapsedMs, series } = this.data;
+      const revealed = phase === 'playing' || phase === 'result';
       const self = this.data.players.find((p) => p.token === token);
       const peer = this.data.players.find((p) => p !== self);
       const filled = (p) => p.board.map((digit, i) => Boolean(digit && digit === solution?.[i]));
       const stats = (p) => ({ name: p.name, ready: p.ready, connected: connected(p, now),
         mistakes: p.mistakes, correct: p.correct, rematch: p.rematch, filled: filled(p) });
-      const state = { type: 'state', code, difficulty, phase, now, startAt, endAt, round,
-        puzzle: phase === 'lobby' ? null : puzzle, winner, reason, peerLeft, closed };
+      const state = { type: 'state', code, difficulty, phase, countdownMs, elapsedMs,
+        round: round + Number(phase === 'countdown'), puzzle: revealed ? puzzle : null,
+        winner, reason, peerLeft, closed, series: series?.map(({ name, wins }) => ({ name, wins })) };
       if (!self) return { ...state, players: this.data.players.map(stats) };
-      return { ...state, self: { ...stats(self), id: self.id, board: self.board }, opponent: peer ? stats(peer) : null };
+      return { ...state, self: { ...stats(self), id: self.id, board: revealed ? self.board : null },
+        opponent: peer ? stats(peer) : null };
     }
   }
 
