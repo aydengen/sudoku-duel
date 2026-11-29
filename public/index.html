@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f5ec">
+  <title>数独对决 · SUDOKU DUEL</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="masthead">
+      <div class="brand"><img src="./icon.svg" width="42" height="42" alt=""><div><strong>数独对决</strong><small>SUDOKU DUEL</small></div></div>
+      <span id="connection" class="connection" role="status"><i></i><span>连接中</span></span>
+    </header>
+    <main>
+      <p id="error" class="notice error" role="alert" hidden></p>
+      <div id="lobby" class="lobby layout">
+        <section class="intro">
+          <div class="eyebrow"><span>01</span> 实时双人竞技</div>
+          <h1>同一道题，<br>看谁<em>先解开。</em></h1>
+          <p>邀请你的搭档，解同一盘数独。<br>比的不只是速度，还有准确率。</p>
+          <div class="illustration" aria-hidden="true">
+            <div class="art-caption"><span>THE MATCH</span><span>09 × 09</span></div>
+            <div class="art-grid"><span>7</span><span></span><span>3</span><span></span><span class="art-accent">5</span><span></span><span>2</span><span></span><span>8</span></div>
+          </div>
+        </section>
+        <section class="card entry">
+          <span class="eyebrow">MATCH LOBBY</span>
+          <h2>进入对局</h2>
+          <p class="muted">创建房间，或输入对方分享的房间号。</p>
+          <form id="entry">
+            <label for="name">你的昵称</label>
+            <input id="name" placeholder="输入昵称" maxlength="16" required autocomplete="nickname">
+            <div class="tabs" role="group" aria-label="房间操作">
+              <button type="button" id="create-tab" aria-pressed="true">创建房间</button>
+              <button type="button" id="join-tab" aria-pressed="false">加入房间</button>
+            </div>
+            <div id="create-fields">
+              <label>选择难度</label>
+              <div class="difficulty" role="group" aria-label="选择难度">
+                <button type="button" data-level="easy" aria-pressed="false">简单</button>
+                <button type="button" data-level="medium" aria-pressed="true">中等</button>
+                <button type="button" data-level="hard" aria-pressed="false">困难</button>
+              </div>
+            </div>
+            <div id="join-fields" hidden>
+              <label for="code">房间号</label>
+              <input id="code" placeholder="输入 4 位房间号" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" disabled>
+            </div>
+            <button class="primary" id="enter" type="submit" disabled>创建房间 <span aria-hidden="true">↗</span></button>
+          </form>
+        </section>
+      </div>
+
+      <div id="room" hidden>
+        <div class="room-heading">
+          <div><span class="eyebrow" id="room-meta"></span><h1 id="room-title">对局房间</h1></div>
+          <div class="room-links"><button id="share" class="secondary">复制邀请链接</button><button id="leave" class="text-button">退出</button></div>
+        </div>
+        <p id="series" class="series" hidden></p>
+        <p id="room-notice" class="notice" role="status" hidden></p>
+        <section id="waiting" class="card waiting" hidden>
+          <span class="eyebrow">READY ROOM</span>
+          <p class="room-code" id="room-code"></p>
+          <p class="muted" id="waiting-copy">把邀请链接发给你的搭档。</p>
+          <div id="seats" class="seats"></div>
+          <button id="ready" class="primary">我准备好了 <span aria-hidden="true">↗</span></button>
+        </section>
+
+        <div id="match" class="layout match" hidden>
+          <div id="mobile-result" hidden></div>
+          <section class="board-panel card">
+            <div id="duel-strip" class="duel-strip" aria-label="双方实时进度"></div>
+            <div class="board-heading">
+              <span class="eyebrow">你的棋盘</span><time id="clock">00:00</time>
+              <button id="notes" class="secondary" type="button" aria-pressed="false">笔记</button>
+            </div>
+            <div class="board-wrap">
+              <div class="board" id="board" role="group" aria-label="你的数独棋盘"></div>
+              <div id="countdown" class="countdown" hidden>
+                <span class="eyebrow">即将开局</span><strong id="count"></strong>
+              </div>
+            </div>
+            <div id="pad" class="pad" role="group" aria-label="数字键盘"></div>
+            <p id="board-help" class="board-help">先选格子，再输入数字。</p>
+          </section>
+          <aside class="side">
+            <section class="card stats-card" aria-label="实时对局进度">
+              <span class="eyebrow">LIVE SCORE</span>
+              <h2>对局进度</h2>
+              <div id="score"></div>
+              <div id="mini" class="mini" role="img" aria-label="对手填对的格子，不显示数字"></div>
+              <div class="legend"><span><i></i>题目</span><span><i></i>对手填对</span></div>
+            </section>
+            <div id="desktop-result" hidden></div>
+            <div class="tip">先解完获胜 · 累计 3 次错误判负</div>
+          </aside>
+        </div>
+        <dialog id="result-dialog" aria-labelledby="verdict">
+          <form method="dialog"><button class="text-button" type="submit">查看棋盘</button></form>
+        </dialog>
+        <section id="result" class="card result" hidden aria-live="polite">
+          <div class="confetti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <span class="eyebrow">MATCH RESULT</span>
+          <h2 id="verdict"></h2><p id="reason"></p>
+          <dl id="result-times"></dl>
+          <p id="rematch-note" hidden>对方已发起下一局</p>
+          <button id="rematch" class="primary">再来一局 <span aria-hidden="true">↗</span></button>
+        </section>
+      </div>
+    </main>
+    <footer><span>数独对决 / SUDOKU DUEL</span><span>两个人 · 一道题 · 一场对决</span></footer>
+  </div>
+</body>
+</html>
