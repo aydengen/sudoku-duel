@@ -21,6 +21,7 @@
       const existing = data.players.find((p) => p.token === token && p.name === name);
       if (existing) {
         existing.seen = now;
+        this.startIfReady(now);
         return '';
       }
       if (type === 'resume') return '无法恢复这个座位，请重新加入。';
@@ -45,6 +46,14 @@
         winner: null, reason: null, round: data.round + 1,
       });
       for (const p of data.players) Object.assign(p, { board: Array(81).fill(0), mistakes: 0, correct: 0, rematch: false });
+    }
+
+    startIfReady(now) {
+      const { closed, phase, players } = this.data;
+      const vote = phase === 'lobby' ? 'ready' : phase === 'result' ? 'rematch' : null;
+      if (closed || !vote || players.length !== 2 || !players.every((p) => connected(p, now) && p[vote])) return false;
+      this.start(now);
+      return true;
     }
 
     finish(winner, reason, now) {
@@ -82,7 +91,7 @@
           return true;
         }
       }
-      return false;
+      return this.startIfReady(now);
     }
 
     action(token, { type, index, value }, now) {
@@ -90,14 +99,15 @@
       const player = data.players.find((p) => p.token === token);
       if (!player || data.closed) return false;
       player.seen = now;
-      const all = (key) => data.players.length === 2 && data.players.every((p) => connected(p, now) && p[key]);
       if (type === 'leave') this.remove(player, now);
       else if (type === 'ready' && data.phase === 'lobby') {
         player.ready = true;
-        if (all('ready')) this.start(now);
+        this.startIfReady(now);
       } else if (type === 'rematch' && data.phase === 'result') {
         player.rematch = true;
-        if (all('rematch')) this.start(now);
+        this.startIfReady(now);
+      } else if (type === 'ping') {
+        return this.startIfReady(now);
       } else if (type === 'move' && data.phase === 'playing' &&
           Number.isInteger(index) && index >= 0 && index < 81 &&
           Number.isInteger(value) && value >= 0 && value <= 9 &&

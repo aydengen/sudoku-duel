@@ -3,6 +3,28 @@ const { test } = require('node:test');
 const { StaticRoom } = require('../static-room');
 const { generatePuzzle } = require('../sudoku');
 
+for (const via of ['resume', 'ping']) {
+  test(`ready votes trigger countdown when the guest reconnects via ${via}`, () => {
+    const start = 100_000;
+    const room = StaticRoom.create('K7ZTQA', '房主', 'host', 'easy', start, generatePuzzle);
+    assert.equal(room.enter('join', '搭档', 'guest', start), '');
+    room.action('guest', { type: 'ready' }, start);
+    const reconnectAt = start + 25_000;
+    room.action('host', { type: 'ready' }, reconnectAt);
+    const waiting = room.view('host', reconnectAt);
+    assert.equal(waiting.phase, 'lobby');
+    assert.equal(waiting.self.ready, true);
+    assert.equal(waiting.opponent.ready, true);
+    assert.equal(waiting.opponent.connected, false);
+
+    if (via === 'resume') assert.equal(room.enter('resume', '搭档', 'guest', reconnectAt), '');
+    else assert.equal(room.action('guest', { type: 'ping' }, reconnectAt), true);
+    assert.equal(room.view('guest', reconnectAt).phase, 'countdown');
+    assert.equal(room.tick(reconnectAt + 3000), true);
+    assert.equal(room.view('host', reconnectAt + 3000).phase, 'playing');
+  });
+}
+
 test('static host enforces room size, preserves state through reload, and decides matches', () => {
   const start = 100_000;
   let room = StaticRoom.create('K7ZTQA', '房主', 'host', 'easy', start, generatePuzzle);
