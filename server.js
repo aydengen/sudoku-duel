@@ -10,6 +10,12 @@ const assets = {
   'style.css': 'text/css; charset=utf-8',
   'app.js': 'text/javascript; charset=utf-8',
   'icon.svg': 'image/svg+xml',
+  'favicon.png': 'image/png',
+  'apple-touch-icon.png': 'image/png',
+  'icon-192.png': 'image/png',
+  'icon-512.png': 'image/png',
+  'icon-maskable-512.png': 'image/png',
+  'manifest.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 const difficulties = ['easy', 'medium', 'hard'];
 const reconnectMs = 60_000;

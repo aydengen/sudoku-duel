@@ -4,8 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f5ec">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="数独对决">
   <title>数独对决 · SUDOKU DUEL</title>
+  <link rel="icon" href="./favicon.png" sizes="32x32" type="image/png">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./style.css">
   <script src="./app.js" defer></script>
 </head>
@@ -52,6 +58,10 @@
             </div>
             <button class="primary" id="enter" type="submit" disabled>创建房间 <span aria-hidden="true">↗</span></button>
           </form>
+          <div id="practice-entry" hidden>
+            <button class="secondary" id="practice" type="button">单人练习</button>
+            <p class="muted">无需联网；双人对决仍需网络连接。</p>
+          </div>
         </section>
       </div>
 
@@ -88,7 +98,7 @@
             <p id="board-help" class="board-help">先选格子，再输入数字。</p>
           </section>
           <aside class="side">
-            <section class="card stats-card" aria-label="实时对局进度">
+            <section id="duel-stats" class="card stats-card" aria-label="实时对局进度">
               <span class="eyebrow">LIVE SCORE</span>
               <h2>对局进度</h2>
               <div id="score"></div>
@@ -104,7 +114,7 @@
         </dialog>
         <section id="result" class="card result" hidden aria-live="polite">
           <div class="confetti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <span class="eyebrow">MATCH RESULT</span>
+          <span class="eyebrow" id="result-label">MATCH RESULT</span>
           <h2 id="verdict"></h2><p id="reason"></p>
           <dl id="result-times"></dl>
           <p id="rematch-note" hidden>对方已发起下一局</p>

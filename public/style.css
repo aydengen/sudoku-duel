@@ -58,6 +58,8 @@ input::placeholder { color: #65746b; }
 .primary { display: flex; align-items: center; justify-content: space-between; width: 100%; background: var(--ink); color: #fff; padding: 0 15px; margin-top: 20px; min-height: 48px; }
 .primary span { color: var(--orange); }
 .primary:hover:not(:disabled) { background: #24604e; }
+#practice-entry { margin-top: 22px; }
+#practice-entry p { margin-top: 6px; }
 .secondary { background: var(--lime); padding: 0 12px; }
 .text-button { background: transparent; padding: 0 8px; }
 .text-button:hover:not(:disabled) { text-decoration: underline; }
@@ -102,6 +104,7 @@ input::placeholder { color: #65746b; }
 .pad button.completed { background: #f0f2ea; color: #596a61; }
 .board-help { color: var(--muted); font-size: 12px; padding: 8px 2px 3px; }
 .duel-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-bottom: 5px; }
+.practice .duel-strip { display: grid; grid-template-columns: 1fr; }
 .duel-strip .stat { min-width: 0; margin: 0; padding: 6px 8px; border-radius: 8px; background: var(--canvas); }
 .duel-strip .stat-top { display: grid; gap: 1px; font-size: 12px; }
 .duel-strip .stat-top strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -152,6 +155,7 @@ progress::-moz-progress-bar { background: #548665; }
 }
 @media (prefers-reduced-motion: reduce) { .confetti i { animation: none; } }
 .tip { font-size: 12px; color: var(--muted); text-align: center; }
+.practice .tip { display: none; }
 footer { border-top: 1px solid var(--line); padding: 16px 0 24px; color: var(--muted); font-size: 10px; }
 @media (max-width: 560px) {
   .shell { padding: 0 13px; }
