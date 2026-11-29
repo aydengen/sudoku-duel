@@ -1,4 +1,9 @@
-const { randomInt } = require('node:crypto');
+const randomInt = typeof module === 'object' ? require('node:crypto').randomInt : (max) => {
+  const buffer = new Uint32Array(1);
+  const limit = 2 ** 32 - (2 ** 32 % max);
+  do { crypto.getRandomValues(buffer); } while (buffer[0] >= limit);
+  return buffer[0] % max;
+};
 
 const box = (i) => Math.floor(i / 27) * 3 + Math.floor(i % 9 / 3);
 const clues = { easy: 42, medium: 34, hard: 28 };
@@ -78,4 +83,4 @@ function generatePuzzle(difficulty) {
   return { puzzle, solution };
 }
 
-module.exports = { generatePuzzle, countSolutions };
+if (typeof module === 'object') module.exports = { generatePuzzle, countSolutions };

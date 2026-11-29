@@ -1,5 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const levels = { easy: '简单', medium: '中等', hard: '困难' };
+const RoomSocket = globalThis.MqttRoomSocket || WebSocket;
+const codePattern = globalThis.MqttRoomSocket ? /^[A-HJ-NP-Z2-9]{6}$/ : /^\d{4}$/;
 const storageKey = 'sudoku-duel:' + location.pathname;
 const invitation = new URL(location.href).searchParams.get('room');
 const socketUrl = new URL('./socket', location.href);
@@ -85,7 +87,7 @@ function online() {
 }
 
 function connect() {
-  socket = new WebSocket(socketUrl);
+  socket = new RoomSocket(socketUrl);
   socket.addEventListener('open', () => {
     retry = 500;
     if (session) {
@@ -158,7 +160,7 @@ function select(i) {
 }
 
 function editable() {
-  return state?.phase === 'playing' && online() && !pending && selected >= 0 &&
+  return state?.phase === 'playing' && !state.closed && online() && !pending && selected >= 0 &&
     !state.puzzle[selected] && !state.self.filled[selected];
 }
 
@@ -265,7 +267,7 @@ function render() {
   if (phase === 'lobby') {
     $('waiting-copy').textContent = opponent ? '双方准备后，同一道题会同时开始。' : '把邀请链接发给你的搭档。';
     $('seats').replaceChildren(seat(self, true), seat(opponent, false));
-    $('ready').disabled = !connected || self.ready;
+    $('ready').disabled = !connected || state.closed || self.ready;
     buttonLabel('ready', self.ready ? '已准备，等待对手…' : '我准备好了');
     return;
   }
@@ -294,7 +296,7 @@ $('entry').addEventListener('submit', (event) => {
   showError();
   const name = $('name').value.trim();
   if (!name) return showError('请输入昵称。');
-  pending = send({ type: mode, name, difficulty, code: $('code').value.trim() });
+  pending = send({ type: mode, name, difficulty, code: $('code').value.trim().toUpperCase() });
   render();
 });
 $('share').addEventListener('click', async () => {
@@ -334,8 +336,16 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-if (/^\d{4}$/.test(invitation || '')) {
-  $('code').value = invitation;
+if (globalThis.MqttRoomSocket) {
+  $('code').placeholder = '输入 6 位房间号';
+  $('code').inputMode = 'text';
+  $('code').maxLength = 6;
+  $('code').pattern = codePattern.source;
+  $('code').autocapitalize = 'characters';
+  $('code').addEventListener('input', () => { $('code').value = $('code').value.toUpperCase(); });
+}
+if (codePattern.test(invitation?.toUpperCase() || '')) {
+  $('code').value = invitation.toUpperCase();
   setMode('join');
 }
 if (session) $('name').value = session.name;

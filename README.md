@@ -1,8 +1,21 @@
 # 数独对决 · Sudoku Duel
 
-双人实时数独竞速。创建房间后，将邀请链接或四位房间号发给搭档；双方准备后，同时开始解同一题。先解完获胜，累计三次错误判负。选择格子后可用屏幕数字键或实体键盘输入。
+双人实时数独竞速。创建房间后，将邀请链接或六位房间号发给搭档；双方准备后，同时开始解同一题。先解完获胜，累计三次错误判负。选择格子后可用屏幕数字键或实体键盘输入。
 
-## 运行
+## 静态版（无需登录）
+
+需要 Node.js 20+ 构建，访问网页不需要 Node.js 或账号：
+
+```sh
+npm run build
+python3 -m http.server 8080 --directory dist
+```
+
+打开 `http://localhost:8080/`。GitHub Pages 中选择 **Settings → Pages → Source → GitHub Actions** 后，推送 `main` 或手动运行 **Publish Sudoku Duel to GitHub Pages**。只发布 `dist/`，房间和对局都在浏览器中运行。
+
+房主的浏览器负责判定，开局后请保持房主页面打开；刷新同一标签页可以恢复房间。浏览器通过公共 MQTT 服务交换对局数据（EMQX、HiveMQ 或 Mosquitto）；服务可用性由第三方决定，不保证私密或长期保存，请使用无个人信息的昵称。MQTT.js 5.16.1 已随项目放在 `vendor/`，网页不用从 CDN 下载代码。
+
+## 本地 WebSocket 版与测试
 
 Node.js 20+：
 
@@ -12,4 +25,4 @@ npm test
 npm start
 ```
 
-默认监听 `0.0.0.0:3000`，可用 `PORT` 覆盖。部署到 HTTPS 反向代理时，请为同一入口启用 WebSocket 升级；路径前缀请使用尾部带斜杠的入口（例如 `/sudoku/`）。房间保存在单个进程的内存中；服务重启后旧房间会消失。断开连接后，同一浏览器标签页可在 60 秒内自动恢复座位。
+可选的本地 WebSocket 版使用四位房间号，默认监听 `0.0.0.0:3000`，可用 `PORT` 覆盖。它不用于 GitHub Pages。
