@@ -10,6 +10,7 @@ let session = null;
 try { session = JSON.parse(sessionStorage.getItem(storageKey)); } catch {}
 if (invitation && session?.code !== invitation) session = null;
 let state = null;
+let practiceSolution = null;
 let socket;
 let retry = 500;
 let pending = false;
@@ -211,8 +212,38 @@ function select(i) {
 }
 
 function editable() {
-  return state?.phase === 'playing' && !state.closed && !state.reconnecting && online() && !pending && selected >= 0 &&
+  return state?.phase === 'playing' && !state.closed && !state.reconnecting &&
+    (practiceSolution || (online() && !pending)) && selected >= 0 &&
     !state.puzzle[selected] && !state.self.filled[selected];
+}
+
+function startPractice() {
+  const { puzzle, solution } = generatePuzzle(difficulty);
+  practiceSolution = solution;
+  showError();
+  receiveState({
+    phase: 'playing', round: (state?.round || 0) + 1, puzzle, difficulty,
+    self: { id: 'practice', name: '练习者', board: [...puzzle], filled: puzzle.map(Boolean), correct: 0, mistakes: 0 },
+  });
+  render();
+}
+
+function practiceMove(value) {
+  if (state.self.board[selected] === value) return;
+  const self = { ...state.self, board: [...state.self.board], filled: [...state.self.filled] };
+  self.board[selected] = value;
+  if (value === practiceSolution[selected]) {
+    self.filled[selected] = true;
+    self.correct++;
+  } else self.mistakes += Number(value !== 0);
+  const solved = self.filled.every(Boolean);
+  if (solved || self.mistakes === 3) {
+    receiveState({
+      ...state, self, phase: 'result', winner: solved ? self.id : null,
+      reason: solved ? 'solved' : 'mistakes', elapsedMs: elapsed + performance.now() - clockAt,
+    });
+  } else receiveState({ ...state, self });
+  render();
 }
 
 function move(value) {
@@ -228,7 +259,8 @@ function move(value) {
     renderBoard();
   } else {
     pencil.clear();
-    send({ type: 'move', index: selected, value });
+    if (practiceSolution) practiceMove(value);
+    else send({ type: 'move', index: selected, value });
   }
 }
 
@@ -275,7 +307,7 @@ function renderBoard() {
     button.setAttribute('aria-label', i + 1 + (counts[i + 1] === 9 ? '（已填齐）' : ''));
   });
   erase.disabled = !enabled || (!self.board[selected] && !notes[selected].size);
-  $('notes').disabled = !active || state.reconnecting || !online() || pending;
+  $('notes').disabled = !active || state.reconnecting || (!practiceSolution && (!online() || pending));
   $('notes').setAttribute('aria-pressed', notesMode);
   $('board-help').textContent = notesMode ? '笔记模式 · 候选数字不会计入错误。' : '先选格子，再输入数字。';
 }
@@ -317,14 +349,16 @@ function renderResult() {
   const won = state.winner === state.self.id;
   $('result').classList.toggle('win', won);
   $('result').classList.toggle('loss', !won);
-  $('verdict').textContent = won ? '胜利！' : '失败';
+  $('result-label').textContent = practiceSolution ? 'PRACTICE RESULT' : 'MATCH RESULT';
+  $('verdict').textContent = won ? (practiceSolution ? '完成！' : '胜利！') : '失败';
   $('reason').textContent = {
-    solved: won ? '你率先解开了数独。' : '对手率先解开了数独。',
+    solved: practiceSolution ? '你解开了数独。' : won ? '你率先解开了数独。' : '对手率先解开了数独。',
     mistakes: won ? '对手累计了 3 次错误。' : '你累计了 3 次错误。',
     left: won ? '对手已离开对局。' : '你已离开对局。',
   }[state.reason];
   const total = state.puzzle.filter((digit) => !digit).length;
-  const times = [[state.self.name + '（你）', state.self], [state.opponent?.name ?? '对手', state.opponent]];
+  const times = [[state.self.name + '（你）', state.self]];
+  if (!practiceSolution) times.push([state.opponent?.name ?? '对手', state.opponent]);
   $('result-times').replaceChildren(...times.flatMap(([name, player]) => {
     const dt = document.createElement('dt');
     const dd = document.createElement('dd');
@@ -332,7 +366,8 @@ function renderResult() {
     dd.textContent = player ? `${percent(player, total)}% 完成度 · ${clockText(state.elapsedMs || 0)}` : '—';
     return [dt, dd];
   }));
-  $('rematch').disabled = !online() || pending || state.closed || state.reconnecting || state.self.rematch || !state.opponent?.connected;
+  $('rematch').disabled = !practiceSolution &&
+    (!online() || pending || state.closed || state.reconnecting || state.self.rematch || !state.opponent?.connected);
   $('rematch-note').hidden = !state.opponent?.rematch || state.closed;
   buttonLabel('rematch', state.self.rematch ? '等待对手同意…' : '再来一局');
 }
@@ -353,21 +388,25 @@ function placeResult(visible) {
 
 function render() {
   const connected = online() && !pending && !state?.reconnecting;
-  $('connection').classList.toggle('online', connected);
-  $('connection').lastElementChild.textContent = connected ? '已连接' : superseded ? '连接已关闭' : state || session ? '正在重连' : '连接中';
-  $('enter').disabled = !connected;
+  const offline = globalThis.MqttRoomSocket && !navigator.onLine;
+  $('connection').classList.toggle('online', connected && !offline);
+  $('connection').lastElementChild.textContent = practiceSolution ? '单人练习' : offline ? '离线' :
+    connected ? '已连接' : superseded ? '连接已关闭' : state || session ? '正在重连' : '连接中';
+  $('enter').disabled = !connected || offline;
+  $('practice').disabled = !!session || pending;
   $('lobby').hidden = !!state;
   $('room').hidden = !state;
   if (!state) return placeResult(false);
   const { phase, self, opponent } = state;
-  $('room-title').textContent = phase === 'lobby' ? '对局房间' : '数独竞速';
-  $('room-meta').textContent = `房间 ${state.code} / ${levels[state.difficulty]}`;
+  $('room-title').textContent = practiceSolution ? '单人练习' : phase === 'lobby' ? '对局房间' : '数独竞速';
+  $('room-meta').textContent = practiceSolution ? `练习 / ${levels[state.difficulty]}` : `房间 ${state.code} / ${levels[state.difficulty]}`;
   $('room-code').textContent = state.code;
   $('series').hidden = !state.round || !state.series?.length;
   $('series').textContent = `第 ${state.round} 局 · ` + (state.series || [])
     .map(({ name, wins }, i) => i ? `${wins} ${name}` : `${name} ${wins}`).join(' : ');
-  $('leave').disabled = !online() || pending;
-  const notice = !connected ? '连接断开，正在尝试恢复你的座位。' :
+  $('share').hidden = !!practiceSolution;
+  $('leave').disabled = !practiceSolution && (!online() || pending);
+  const notice = practiceSolution ? '' : !connected ? '连接断开，正在尝试恢复你的座位。' :
     state.peerLeft ? '对手已离开房间。' :
     opponent && !opponent.connected ? '对手暂时断开连接，可在 60 秒内返回。' : '';
   $('room-notice').textContent = notice;
@@ -387,10 +426,15 @@ function render() {
   renderBoard();
   updateClock();
   const total = state.puzzle?.filter((digit) => !digit).length || 0;
-  $('score').replaceChildren(score(self, true, total), score(opponent, false, total));
-  $('duel-strip').replaceChildren(score(self, true, total), score(opponent, false, total));
-  for (const [i, cell] of mini.entries()) {
-    cell.className = state.puzzle?.[i] ? 'clue' : opponent?.filled[i] ? 'filled' : '';
+  $('duel-stats').hidden = !!practiceSolution;
+  $('match').classList.toggle('practice', !!practiceSolution);
+  const scores = () => practiceSolution ? [score(self, true, total)] : [score(self, true, total), score(opponent, false, total)];
+  $('duel-strip').replaceChildren(...scores());
+  if (!practiceSolution) {
+    $('score').replaceChildren(...scores());
+    for (const [i, cell] of mini.entries()) {
+      cell.className = state.puzzle?.[i] ? 'clue' : opponent?.filled[i] ? 'filled' : '';
+    }
   }
   if (phase === 'result') renderResult();
   placeResult(phase === 'result');
@@ -424,7 +468,10 @@ $('share').addEventListener('click', async () => {
   }
 });
 $('ready').addEventListener('click', () => send({ type: 'ready' }));
-$('rematch').addEventListener('click', () => send({ type: 'rematch' }));
+$('practice').addEventListener('click', () => {
+  if (!state && !session && !pending) startPractice();
+});
+$('rematch').addEventListener('click', () => practiceSolution ? startPractice() : send({ type: 'rematch' }));
 $('result-dialog').addEventListener('close', () => {
   if (state?.phase !== 'result' || !mobile.matches || $('result-dialog').open) return;
   modalDismissed = true;
@@ -432,6 +479,12 @@ $('result-dialog').addEventListener('close', () => {
 });
 mobile.addEventListener('change', () => placeResult(state?.phase === 'result'));
 $('leave').addEventListener('click', () => {
+  if (practiceSolution) {
+    practiceSolution = null;
+    state = null;
+    render();
+    return;
+  }
   if (state?.closed && !session) {
     leaveRoom();
     render();
@@ -467,6 +520,13 @@ document.addEventListener('keydown', (event) => {
 });
 
 if (globalThis.MqttRoomSocket) {
+  $('practice-entry').hidden = false;
+  window.addEventListener('online', render);
+  window.addEventListener('offline', render);
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+      .catch((error) => console.warn('Service worker registration failed:', error));
+  }
   $('code').placeholder = '输入 6 位房间号';
   $('code').inputMode = 'text';
   $('code').maxLength = 6;
