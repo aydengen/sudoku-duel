@@ -43,3 +43,20 @@ test('all disconnected seats expire; remaining players keep playing after one de
   assert.equal(hub.room.data.phase, 'result');
   assert.equal(sockets[2].messages.at(-1).self.name, '玩家2');
 });
+
+test('a rejected late join still broadcasts an elapsed countdown to seated players', () => {
+  const hub = new RoomHub('ABC234');
+  const a = socket(), b = socket(), late = socket();
+  send(hub, a, { type: 'create', name: '甲' });
+  send(hub, b, { type: 'join', name: '乙' });
+  send(hub, a, { type: 'ready' });
+  send(hub, b, { type: 'ready' });
+  assert.equal(a.messages.at(-1).phase, 'countdown');
+  hub.room.data.countdownAt = Date.now() - 1;
+  send(hub, late, { type: 'join', name: '丙' });
+  assert.equal(late.messages.at(-1).type, 'error');
+  for (const ws of [a, b]) {
+    assert.equal(ws.messages.at(-1).phase, 'playing');
+    assert.equal(ws.messages.at(-1).puzzle.length, 81);
+  }
+});

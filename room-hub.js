@@ -34,7 +34,7 @@ class RoomHub {
     try { message = JSON.parse(raw); } catch { return; }
     if (!message || typeof message !== 'object') return;
     const now = Date.now();
-    this.tick(now);
+    if (this.tick(now)) this.broadcast(now);
     const fail = (error, resumeRejected = false) => this.send(ws, { type: 'error', error, resumeRejected });
     const token = this.sockets.get(ws);
     if (token) {
