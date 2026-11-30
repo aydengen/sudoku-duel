@@ -529,6 +529,7 @@ $('notes').addEventListener('click', () => {
 });
 document.addEventListener('keydown', (event) => {
   if (state?.phase !== 'playing' || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (['SELECT', 'INPUT', 'TEXTAREA'].includes(event.target?.tagName) || event.target?.isContentEditable) return;
   const directions = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -9, ArrowDown: 9 };
   if (Object.hasOwn(directions, event.key)) {
     event.preventDefault();
