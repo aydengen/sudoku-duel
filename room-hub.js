@@ -35,7 +35,10 @@ class RoomHub {
     if (!message || typeof message !== 'object') return;
     const now = Date.now();
     if (this.tick(now)) this.broadcast(now);
-    const fail = (error, resumeRejected = false) => this.send(ws, { type: 'error', error, resumeRejected });
+    const fail = (error, resumeRejected = false) => {
+      this.send(ws, { type: 'error', error, resumeRejected });
+      ws.close(1000, 'Room entry rejected');
+    };
     const token = this.sockets.get(ws);
     if (token) {
       if (message.type === 'leave') {
@@ -43,6 +46,7 @@ class RoomHub {
         this.sockets.delete(ws);
         ws.serializeAttachment?.(null);
         this.send(ws, { type: 'left' });
+        ws.close(1000, 'Left room');
       } else this.room.action(token, message, now);
       this.broadcast(now);
       return;

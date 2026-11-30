@@ -60,3 +60,25 @@ test('a rejected late join still broadcasts an elapsed countdown to seated playe
     assert.equal(ws.messages.at(-1).puzzle.length, 81);
   }
 });
+
+test('departed and rejected entrants close their sockets instead of consuming room capacity', () => {
+  const hub = new RoomHub('ABC234');
+  const host = socket();
+  send(hub, host, { type: 'create', name: '甲' });
+  for (let i = 0; i < 20; i++) {
+    const guest = socket();
+    send(hub, guest, { type: 'join', name: '乙' });
+    send(hub, guest, { type: 'leave' });
+    assert.equal(guest.messages.at(-1).type, 'left');
+    assert.equal(guest.closed, 1000);
+    assert.equal(hub.sockets.has(guest), false);
+    // The close event after leaving must not disconnect another player.
+    hub.close(guest);
+    const rejected = socket();
+    send(hub, rejected, { type: 'join', name: '甲' });
+    assert.equal(rejected.messages.at(-1).type, 'error');
+    assert.equal(rejected.closed, 1000);
+  }
+  assert.equal(hub.sockets.size, 1);
+  assert.equal(host.messages.at(-1).self.connected, true);
+});
