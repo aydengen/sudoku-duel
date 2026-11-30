@@ -71,8 +71,6 @@ test('two players share a real-time room, race, reconnect, and rematch', { timeo
   b.send('join', { name: '小夏', code: session.code });
   const bSession = await b.wait('session');
   await a.state('lobby', (state) => state.opponent?.name === bSession.name);
-  visitor.send('join', { name: '第三人', code: session.code });
-  assert.match((await visitor.wait('error')).error, /已有两位玩家/);
   visitor.send('resume', { name: bSession.name, code: session.code, token: 'unknown' });
   assert.equal((await visitor.wait('error')).resumeRejected, true);
   a.send('ready');

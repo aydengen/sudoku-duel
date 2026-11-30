@@ -29,7 +29,6 @@ test('static host enforces room size, preserves state through reload, and decide
   const start = 100_000;
   let room = StaticRoom.create('K7ZTQA', '房主', 'host', 'easy', start, generatePuzzle);
   assert.equal(room.enter('join', '搭档', 'guest', start), '');
-  assert.match(room.enter('join', '第三位', 'another', start), /两位/);
   assert.equal(room.action('another', { type: 'ready' }, start), false);
   room.action('host', { type: 'ready' }, start);
   room.action('guest', { type: 'ready' }, start);
@@ -67,6 +66,54 @@ test('static host enforces room size, preserves state through reload, and decide
   assert.equal(second.winner, second.self.id);
   assert.equal(second.opponent.mistakes, 3);
   assert.deepEqual(second.series, [{ name: '房主', wins: 1 }, { name: '搭档', wins: 1 }]);
+});
+
+test('eight seats share a puzzle; elimination does not end a multiplayer match early', () => {
+  const now = 100_000;
+  const room = StaticRoom.create('K7ZTQA', '玩家0', 'token0', 'easy', now, generatePuzzle);
+  room.data.serverOwned = true;
+  for (let i = 1; i < 8; i++) assert.equal(room.enter('join', `玩家${i}`, `token${i}`, now), '');
+  assert.match(room.enter('join', '第九位', 'extra', now), /8 位/);
+  for (let i = 0; i < 7; i++) room.action(`token${i}`, { type: 'ready' }, now);
+  assert.equal(room.data.phase, 'lobby');
+  room.action('token7', { type: 'ready' }, now);
+  assert.equal(room.data.phase, 'countdown');
+  assert.match(room.enter('join', '迟到', 'late', now), /8 位/);
+  room.tick(now + 3000);
+  const index = room.data.puzzle.indexOf(0);
+  const wrong = [1, 2, 3, 4].filter((n) => n !== room.data.solution[index]);
+  for (const value of wrong.slice(0, 3)) room.action('token2', { type: 'move', index, value }, now + 3100);
+  assert.equal(room.data.phase, 'playing');
+  assert.equal(room.view('token2', now + 3100).self.eliminated, true);
+  assert.equal(room.action('token2', { type: 'move', index, value: room.data.solution[index] }, now + 3200), false);
+  const view = room.view('token0', now + 3200);
+  assert.equal(view.players.length, 8);
+  assert.ok(view.players.every((p) => !('board' in p) && !('token' in p)));
+  room.action('token0', { type: 'leave' }, now + 3300);
+  assert.equal(room.data.closed, undefined);
+  assert.equal(room.data.phase, 'playing');
+  assert.equal(room.data.players.length, 7);
+});
+
+test('three players rematch only after every vote, and cannot join during play', () => {
+  const now = 100_000;
+  const room = StaticRoom.create('K7ZTQA', '甲', 'a', 'easy', now, generatePuzzle);
+  room.data.serverOwned = true;
+  room.enter('join', '乙', 'b', now);
+  room.enter('join', '丙', 'c', now);
+  for (const token of ['a', 'b', 'c']) room.action(token, { type: 'ready' }, now);
+  assert.match(room.enter('join', '迟到', 'late', now), /进行中/);
+  room.tick(now + 3000);
+  for (const [index, value] of room.data.solution.entries()) {
+    if (!room.data.puzzle[index]) room.action('b', { type: 'move', index, value }, now + 3100);
+  }
+  assert.equal(room.data.phase, 'result');
+  assert.equal(room.view('a', now + 3100).series[1].wins, 1);
+  room.action('a', { type: 'rematch' }, now + 3200);
+  room.action('b', { type: 'rematch' }, now + 3200);
+  assert.equal(room.data.phase, 'result');
+  room.action('c', { type: 'rematch' }, now + 3200);
+  assert.equal(room.data.phase, 'countdown');
 });
 
 test('countdown hides all puzzle boards and elapsed time starts at the actual playable transition', () => {

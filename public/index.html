@@ -35,9 +35,9 @@
       <p id="error" class="notice error" role="alert" hidden></p>
       <div id="lobby" class="lobby layout">
         <section class="intro">
-          <div class="eyebrow"><span>01</span> 实时双人竞技</div>
+          <div class="eyebrow"><span>01</span> 2–8 人实时竞技</div>
           <h1>同一道题，<br>看谁<em>先解开。</em></h1>
-          <p>邀请你的搭档，解同一盘数独。<br>比的不只是速度，还有准确率。</p>
+          <p>邀请家人朋友，解同一盘数独。<br>比的不只是速度，还有准确率。</p>
           <div class="illustration" aria-hidden="true">
             <div class="art-caption"><span>THE MATCH</span><span>09 × 09</span></div>
             <div class="art-grid"><span>7</span><span></span><span>3</span><span></span><span class="art-accent">5</span><span></span><span>2</span><span></span><span>8</span></div>
@@ -50,6 +50,7 @@
           <form id="entry">
             <label for="name">你的昵称</label>
             <input id="name" placeholder="输入昵称" maxlength="16" required autocomplete="nickname">
+            <p id="nickname-note" class="nickname-note">昵称会保存在本机，下次自动填入，可随时修改。</p>
             <div class="tabs" role="group" aria-label="房间操作">
               <button type="button" id="create-tab" aria-pressed="true">创建房间</button>
               <button type="button" id="join-tab" aria-pressed="false">加入房间</button>
@@ -70,7 +71,7 @@
           </form>
           <div id="practice-entry" hidden>
             <button class="secondary" id="practice" type="button">单人练习</button>
-            <p class="muted">无需联网；双人对决仍需网络连接。</p>
+            <p class="muted">无需联网；多人对决仍需网络连接。</p>
           </div>
         </section>
       </div>
@@ -85,7 +86,7 @@
         <section id="waiting" class="card waiting" hidden>
           <span class="eyebrow">READY ROOM</span>
           <p class="room-code" id="room-code"></p>
-          <p class="muted" id="waiting-copy">把邀请链接发给你的搭档。</p>
+          <p class="muted" id="waiting-copy">把邀请链接发给你的家人朋友。</p>
           <div id="seats" class="seats"></div>
           <button id="ready" class="primary">我准备好了 <span aria-hidden="true">↗</span></button>
         </section>
@@ -93,7 +94,7 @@
         <div id="match" class="layout match" hidden>
           <div id="mobile-result" hidden></div>
           <section class="board-panel card">
-            <div id="duel-strip" class="duel-strip" aria-label="双方实时进度"></div>
+            <div id="duel-strip" class="duel-strip" aria-label="所有玩家实时进度"></div>
             <div class="board-heading">
               <span class="eyebrow">你的棋盘</span><time id="clock">00:00</time>
               <button id="notes" class="secondary" type="button" aria-pressed="false">笔记</button>
@@ -112,11 +113,12 @@
               <span class="eyebrow">LIVE SCORE</span>
               <h2>对局进度</h2>
               <div id="score"></div>
+              <p id="mini-caption" class="board-help"></p>
               <div id="mini" class="mini" role="img" aria-label="对手填对的格子，不显示数字"></div>
               <div class="legend"><span><i></i>题目</span><span><i></i>对手填对</span></div>
             </section>
             <div id="desktop-result" hidden></div>
-            <div class="tip">先解完获胜 · 累计 3 次错误判负</div>
+            <div class="tip">先解完获胜 · 累计 3 次错误淘汰</div>
           </aside>
         </div>
         <dialog id="result-dialog" aria-labelledby="verdict">
@@ -127,12 +129,12 @@
           <span class="eyebrow" id="result-label">MATCH RESULT</span>
           <h2 id="verdict"></h2><p id="reason"></p>
           <dl id="result-times"></dl>
-          <p id="rematch-note" hidden>对方已发起下一局</p>
+          <p id="rematch-note" hidden>有玩家已发起下一局</p>
           <button id="rematch" class="primary">再来一局 <span aria-hidden="true">↗</span></button>
         </section>
       </div>
     </main>
-    <footer><span>数独对决 / SUDOKU DUEL</span><span>两个人 · 一道题 · 一场对决</span></footer>
+    <footer><span>数独对决 / SUDOKU DUEL</span><span>家人朋友 · 一道题 · 一场对决</span></footer>
   </div>
 </body>
 </html>
