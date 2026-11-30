@@ -3,6 +3,27 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
+const { execFileSync } = require('node:child_process');
+
+test('Pages output precaches theme startup, styles, and every local font dependency', () => {
+  const root = join(__dirname, '..');
+  execFileSync(process.execPath, [join(root, 'build-pages.js')]);
+  const html = readFileSync(join(root, 'dist/index.html'), 'utf8');
+  const worker = readFileSync(join(root, 'dist/sw.js'), 'utf8');
+  const shell = JSON.parse(worker.match(/const shell = (.*);/)[1]);
+  assert.ok(html.indexOf('src="./theme.js"') < html.indexOf('href="./style.css"'));
+  for (const name of ['theme.js', 'themes.css']) {
+    assert.ok(shell.includes(name), name + ' must be available offline');
+    assert.ok(readFileSync(join(root, 'dist', name)).length > 0);
+  }
+  const css = readFileSync(join(root, 'dist/themes.css'), 'utf8');
+  const fonts = [...css.matchAll(/url\('\.\/([^']+\.woff2)'\)/g)].map(match => match[1]);
+  assert.ok(fonts.length > 0);
+  for (const name of fonts) {
+    assert.ok(shell.includes(name), name + ' must be available offline');
+    assert.equal(readFileSync(join(root, 'dist', name)).subarray(0, 4).toString(), 'wOF2');
+  }
+});
 
 test('Pages worker precaches and serves only the scoped shell, and retires old versions', async () => {
   const scope = 'https://example.com/sudoku-duel/';

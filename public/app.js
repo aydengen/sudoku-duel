@@ -359,6 +359,7 @@ function score(player, isSelf, total) {
   const mistakes = document.createElement('span');
   const progress = document.createElement('progress');
   element.className = 'stat';
+  element.dataset.side = isSelf ? 'self' : 'opponent';
   top.className = 'stat-top';
   name.textContent = player ? player.name + (isSelf ? '（你）' : '') : '搭档';
   mistakes.textContent = `${percent(player, total)}% · 错误 ${player?.mistakes || 0}/3`;
@@ -528,6 +529,7 @@ $('notes').addEventListener('click', () => {
 });
 document.addEventListener('keydown', (event) => {
   if (state?.phase !== 'playing' || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (['SELECT', 'INPUT', 'TEXTAREA'].includes(event.target?.tagName) || event.target?.isContentEditable) return;
   const directions = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -9, ArrowDown: 9 };
   if (Object.hasOwn(directions, event.key)) {
     event.preventDefault();

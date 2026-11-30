@@ -8,13 +8,16 @@ const seat = { code: 'K7ZTQA', name: 'Player', token: 'seat-token' };
 const storageKey = 'sudoku-duel:/sudoku-duel/';
 
 class Element extends EventTarget {
+  dataset = {};
+  children = [];
   classList = { toggle() {} };
   lastElementChild = { textContent: '' };
 
-  append() {}
+  append(...children) { this.children.push(...children); }
   appendChild(child) { return child; }
   replaceChildren() {}
   setAttribute() {}
+  focus() { this.focused = true; }
 
   click() {
     if (!this.disabled) this.dispatchEvent(new Event('click'));
@@ -26,6 +29,7 @@ function loadApp(online) {
   const storage = new Map([[storageKey, JSON.stringify(seat)]]);
   const sent = [];
   const retries = [];
+  const listeners = {};
   let socket;
   class RoomSocket extends EventTarget {
     constructor() {
@@ -51,7 +55,7 @@ function loadApp(online) {
       getElementById: element,
       createElement: () => new Element(),
       querySelectorAll: () => [],
-      addEventListener() {},
+      addEventListener(type, callback) { listeners[type] = callback; },
     },
     matchMedia: () => new EventTarget(),
     sessionStorage: {
@@ -70,8 +74,34 @@ function loadApp(online) {
     context.navigator.onLine = value;
     context.window.dispatchEvent(new Event(value ? 'online' : 'offline'));
   }
-  return { element, sent, storage, socket, retries, setOnline };
+  function keydown(key, target = { tagName: 'BODY' }) {
+    const event = { key, target, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+    listeners.keydown(event);
+    return event;
+  }
+  return { element, sent, storage, socket, retries, setOnline, keydown };
 }
+
+test('active board shortcuts leave the focused theme picker and text fields alone', () => {
+  const { element, keydown } = loadApp(false);
+  element('practice').click();
+  const cells = element('board').children;
+  const selected = cells.findIndex(cell => cell.textContent === '');
+  cells[selected].click();
+  const before = cells.map(cell => cell.textContent);
+  for (const target of [{ tagName: 'SELECT' }, { tagName: 'INPUT' }, { tagName: 'TEXTAREA' }, { isContentEditable: true }]) {
+    for (const key of ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', '1', 'Backspace', 'n']) {
+      assert.equal(keydown(key, target).defaultPrevented, false);
+      assert.equal(cells[selected].tabIndex, 0);
+      assert.ok(cells.every(cell => !cell.focused));
+      assert.deepEqual(cells.map(cell => cell.textContent), before);
+      assert.equal(element('board-help').textContent, '先选格子，再输入数字。');
+    }
+  }
+  assert.equal(keydown('ArrowRight').defaultPrevented, true);
+  assert.equal(cells[selected + 1].tabIndex, 0);
+  assert.equal(cells[selected + 1].focused, true);
+});
 
 test('offline reload with a saved seat allows practice and resumes the seat after exiting online', () => {
   const { element, sent, storage, setOnline } = loadApp(false);
