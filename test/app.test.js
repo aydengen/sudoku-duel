@@ -162,3 +162,14 @@ test('a scheduled recovery retry does not send while offline', () => {
   setOnline(true);
   assert.deepEqual(sent, [{ ...seat, type: 'resume' }, { ...seat, type: 'resume' }]);
 });
+
+test('returning online resumes a saved seat even while its old room is displayed', () => {
+  const { element, sent, socket, setOnline } = loadApp(true);
+  socket.emit({ ...seat, type: 'session' });
+  socket.emit({ type: 'state', phase: 'lobby', code: seat.code, difficulty: 'medium',
+    self: { name: seat.name, connected: true } });
+  assert.equal(element('room').hidden, false);
+  setOnline(false);
+  setOnline(true);
+  assert.deepEqual(sent, [{ ...seat, type: 'resume' }, { ...seat, type: 'resume' }]);
+});

@@ -579,7 +579,7 @@ document.addEventListener('keydown', (event) => {
 if (hosted) {
   $('practice-entry').hidden = false;
   window.addEventListener('online', () => {
-    if (!state) resumeSession();
+    resumeSession();
     render();
   });
   window.addEventListener('offline', render);
