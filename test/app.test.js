@@ -8,6 +8,7 @@ const seat = { code: 'K7ZTQA', name: 'Player', token: 'seat-token' };
 const storageKey = 'sudoku-duel:/sudoku-duel/';
 
 class Element extends EventTarget {
+  dataset = {};
   classList = { toggle() {} };
   lastElementChild = { textContent: '' };
 

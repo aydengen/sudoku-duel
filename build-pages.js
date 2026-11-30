@@ -5,7 +5,9 @@ const { join } = require('node:path');
 const root = __dirname;
 const out = join(root, 'dist');
 mkdirSync(out, { recursive: true });
-const assets = ['public/app.js', 'public/style.css', 'public/icon.svg', 'public/favicon.png',
+const assets = ['public/app.js', 'public/theme.js', 'public/style.css', 'public/themes.css',
+  'public/nunito.woff2', 'public/inter.woff2', 'public/silkscreen.woff2', 'public/noto-sans-sc.woff2',
+  'public/fonts-LICENSE.txt', 'public/icon.svg', 'public/favicon.png',
   'public/apple-touch-icon.png', 'public/icon-192.png', 'public/icon-512.png',
   'public/icon-maskable-512.png', 'public/manifest.webmanifest', 'vendor/mqtt.min.js',
   'sudoku.js', 'static-room.js', 'mqtt-room.js'];

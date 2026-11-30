@@ -359,6 +359,7 @@ function score(player, isSelf, total) {
   const mistakes = document.createElement('span');
   const progress = document.createElement('progress');
   element.className = 'stat';
+  element.dataset.side = isSelf ? 'self' : 'opponent';
   top.className = 'stat-top';
   name.textContent = player ? player.name + (isSelf ? '（你）' : '') : '搭档';
   mistakes.textContent = `${percent(player, total)}% · 错误 ${player?.mistakes || 0}/3`;
