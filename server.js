@@ -24,7 +24,7 @@ function createServer({ makePuzzle } = {}) {
     const file = pathname.endsWith('/') ? 'index.html' : path.posix.basename(pathname);
     if (!['GET', 'HEAD'].includes(req.method) || !Object.hasOwn(assets, file)) return res.writeHead(404).end();
     try {
-      const body = await readFile(path.join(__dirname, 'public', file));
+      const body = await readFile(path.join(__dirname, file === 'index.html' ? '' : 'public', file));
       res.writeHead(200, { 'Content-Type': assets[file], 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
       res.end(req.method === 'HEAD' ? undefined : body);
     } catch { res.writeHead(500).end(); }

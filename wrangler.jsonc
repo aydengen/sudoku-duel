@@ -1,9 +1,17 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "sudoku-duel",
-  "pages_build_output_dir": "./dist",
+  "main": "cloudflare/rooms.mjs",
   "compatibility_date": "2026-01-01",
+  "build": { "command": "npm run build" },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "run_worker_first": ["/socket"]
+  },
   "durable_objects": {
-    "bindings": [{ "name": "ROOMS", "class_name": "SudokuRoom", "script_name": "sudoku-duel-rooms" }]
-  }
+    "bindings": [{ "name": "ROOMS", "class_name": "SudokuRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SudokuRoom"] }]
 }

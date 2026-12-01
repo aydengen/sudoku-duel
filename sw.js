@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const index = new URL('index.html', scope).href;
-// Pages redirects index.html to its directory. Safari cannot use a cached
+// Static Assets redirects index.html to its directory. Safari cannot use a cached
 // redirected Response for navigation, so cache the canonical document instead.
 const assets = new Set(shell.map((name) => new URL(name === 'index.html' ? './' : name, scope).href));
 const prefix = 'sudoku-duel:' + scope + ':';
