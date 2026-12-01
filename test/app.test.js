@@ -24,9 +24,10 @@ class Element extends EventTarget {
   }
 }
 
-function loadApp(online) {
+function loadApp(online, nickname = '') {
   const location = new URL('https://example.com/sudoku-duel/?room=K7ZTQA');
   const storage = new Map([[storageKey, JSON.stringify(seat)]]);
+  const local = new Map(nickname ? [['sudoku-duel:nickname', nickname]] : []);
   const sent = [];
   const retries = [];
   const listeners = {};
@@ -63,6 +64,11 @@ function loadApp(online) {
       setItem: (key, value) => storage.set(key, value),
       removeItem: (key) => storage.delete(key),
     },
+    localStorage: {
+      getItem: (key) => local.get(key),
+      setItem: (key, value) => local.set(key, value),
+      removeItem: (key) => local.delete(key),
+    },
     history: { replaceState() {} },
     setInterval() {},
     setTimeout: (callback) => retries.push(callback),
@@ -79,8 +85,20 @@ function loadApp(online) {
     listeners.keydown(event);
     return event;
   }
-  return { element, sent, storage, socket, retries, setOnline, keydown };
+  return { element, sent, storage, local, socket, retries, setOnline, keydown };
 }
+
+test('nickname is restored and editing or clearing it updates local storage independently of the seat', () => {
+  const { element, local, storage } = loadApp(false, '上次的昵称');
+  assert.equal(element('name').value, '上次的昵称');
+  element('name').value = ' 新昵称 ';
+  element('name').dispatchEvent(new Event('input'));
+  assert.equal(local.get('sudoku-duel:nickname'), '新昵称');
+  assert.deepEqual(JSON.parse(storage.get(storageKey)), seat);
+  element('name').value = '';
+  element('name').dispatchEvent(new Event('input'));
+  assert.equal(local.has('sudoku-duel:nickname'), false);
+});
 
 test('active board shortcuts leave the focused theme picker and text fields alone', () => {
   const { element, keydown } = loadApp(false);
@@ -141,6 +159,17 @@ test('a scheduled recovery retry does not send while offline', () => {
   retries[0]();
   assert.equal(sent.length, 1);
   assert.equal(element('practice').disabled, false);
+  setOnline(true);
+  assert.deepEqual(sent, [{ ...seat, type: 'resume' }, { ...seat, type: 'resume' }]);
+});
+
+test('returning online resumes a saved seat even while its old room is displayed', () => {
+  const { element, sent, socket, setOnline } = loadApp(true);
+  socket.emit({ ...seat, type: 'session' });
+  socket.emit({ type: 'state', phase: 'lobby', code: seat.code, difficulty: 'medium',
+    self: { name: seat.name, connected: true } });
+  assert.equal(element('room').hidden, false);
+  setOnline(false);
   setOnline(true);
   assert.deepEqual(sent, [{ ...seat, type: 'resume' }, { ...seat, type: 'resume' }]);
 });

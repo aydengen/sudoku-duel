@@ -5,7 +5,11 @@
   "scripts": {
     "start": "node server.js",
     "build": "node build-pages.js",
-    "test": "node --test"
+    "test": "node --test",
+    "dev:rooms": "wrangler dev --config cloudflare/wrangler.jsonc --port 8787 --inspector-port 9230",
+    "dev:pages": "wrangler pages dev dist --port 8788 --inspector-port 9231",
+    "deploy:rooms": "wrangler deploy --config cloudflare/wrangler.jsonc",
+    "deploy:pages": "wrangler pages deploy dist --project-name sudoku-duel --branch main"
   },
   "engines": {
     "node": ">=20"
@@ -14,6 +18,7 @@
     "ws": "^8.18.3"
   },
   "devDependencies": {
-    "mqtt": "^5.16.1"
+    "mqtt": "^5.16.1",
+    "wrangler": "4.169.1"
   }
 }

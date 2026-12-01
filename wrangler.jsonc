@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sudoku-duel",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-01-01",
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "SudokuRoom", "script_name": "sudoku-duel-rooms" }]
+  }
+}

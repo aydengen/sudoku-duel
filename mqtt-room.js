@@ -221,10 +221,11 @@
       else localStorage.setItem(storage(room.data.code), JSON.stringify({ room: room.data, broker: this.broker }));
       if (!closed) this.emit(room.view(token, now));
       publish(client, base + '/snapshot', snapshot, true);
-      const guest = room.data.players.find((p) => p.token !== token);
-      if (guest) publish(client, base + '/seat/' + guest.token, { state: room.view(guest.token, now) },
-        false, closed ? () => client.end() : undefined);
-      else if (closed) client.end();
+      const guests = room.data.players.filter((p) => p.token !== token);
+      let remaining = guests.length;
+      for (const guest of guests) publish(client, base + '/seat/' + guest.token, { state: room.view(guest.token, now) },
+        false, closed ? () => { if (!--remaining) client.end(); } : undefined);
+      if (closed && !guests.length) client.end();
     }
 
     async guest(input) {

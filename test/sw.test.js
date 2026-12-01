@@ -62,7 +62,8 @@ test('Pages worker precaches and serves only the scoped shell, and retires old v
   let work;
   handlers.install({ waitUntil: (promise) => { work = promise; } });
   await work;
-  assert.deepEqual([...entries.keys()], [scope + 'index.html', scope + 'app.js']);
+  // A Pages index.html request redirects; never cache that response for Safari.
+  assert.deepEqual([...entries.keys()], [scope, scope + 'app.js']);
   handlers.activate({ waitUntil: (promise) => { work = promise; } });
   await work;
   assert.deepEqual(deleted, [old]);
@@ -73,8 +74,8 @@ test('Pages worker precaches and serves only the scoped shell, and retires old v
     handlers.fetch({ request: { url, method, mode }, respondWith: (promise) => { response = promise; } });
     return response;
   }
-  assert.equal(await request(scope + '?room=ABC123', 'navigate'), scope + 'index.html');
-  assert.equal(await request(scope + 'index.html?room=ABC123', 'navigate'), scope + 'index.html');
+  assert.equal(await request(scope + '?room=ABC123', 'navigate'), scope);
+  assert.equal(await request(scope + 'index.html?room=ABC123', 'navigate'), scope);
   assert.equal(await request(scope + 'app.js', 'cors'), scope + 'app.js');
   assert.equal(request(scope + 'socket', 'websocket'), undefined);
   assert.equal(request('wss://broker.example.com/mqtt', 'websocket'), undefined);
