@@ -12,6 +12,7 @@ test('Pages output precaches theme startup, styles, and every local font depende
   const worker = readFileSync(join(root, 'dist/sw.js'), 'utf8');
   const shell = JSON.parse(worker.match(/const shell = (.*);/)[1]);
   assert.ok(html.indexOf('src="./theme.js"') < html.indexOf('href="./style.css"'));
+  assert.ok(html.includes('<script defer data-domain="sudoku.aydengen.com" src="https://tinytraffic.runio.cc.cd/js/script.js"></script>'));
   for (const name of ['theme.js', 'themes.css']) {
     assert.ok(shell.includes(name), name + ' must be available offline');
     assert.ok(readFileSync(join(root, 'dist', name)).length > 0);
@@ -82,4 +83,6 @@ test('Pages worker precaches and serves only the scoped shell, and retires old v
   assert.equal(request(scope + 'api/match', 'cors'), undefined);
   assert.equal(request(scope + 'app.js', 'cors', 'POST'), undefined);
   assert.equal(request('https://example.com/elsewhere/', 'navigate'), undefined);
+  assert.equal(request('https://tinytraffic.runio.cc.cd/js/script.js', 'no-cors'), undefined);
+  assert.equal(request('https://tinytraffic.runio.cc.cd/api/event', 'cors', 'POST'), undefined);
 });
