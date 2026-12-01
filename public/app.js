@@ -17,6 +17,7 @@ let deferredDuelState = null;
 let socket;
 let retry = 500;
 let pending = false;
+let pendingAction = null;
 let superseded = false;
 let selected = -1;
 let difficulty = 'medium';
@@ -53,6 +54,16 @@ erase.textContent = '⌫';
 erase.setAttribute('aria-label', '清除选中格');
 $('pad').append(erase);
 
+function track(name, props) {
+  try {
+    if (typeof window.tinytraffic !== 'function') {
+      const queue = (...args) => { (queue.q = queue.q || []).push(args); };
+      window.tinytraffic = queue;
+    }
+    window.tinytraffic(name, props ? { props } : undefined);
+  } catch {}
+}
+
 function receiveState(next) {
   const previous = state;
   if (next.phase === 'countdown' && (previous?.phase !== 'countdown' || previous.round !== next.round) ||
@@ -69,6 +80,26 @@ function receiveState(next) {
     continuous ? elapsed + (previous.reconnecting ? 0 : now - clockAt) : 0);
   clockAt = now;
   state = next;
+  const started = next.phase === 'playing' && (
+    practiceSolution ? (previous?.phase !== 'playing' || previous?.round !== next.round)
+      : (previous && previous.phase !== 'playing')
+  );
+  if (started) {
+    track('Match Start', {
+      mode: practiceSolution ? 'practice' : 'duel',
+      difficulty: next.difficulty,
+      players: practiceSolution ? 1 : players().length,
+    });
+  }
+  if (previous && previous.phase !== 'result' && next.phase === 'result') {
+    const outcome = next.winner === next.self.id ? 'win' : !next.winner && !practiceSolution ? 'draw' : 'loss';
+    track('Match Finish', {
+      mode: practiceSolution ? 'practice' : 'duel',
+      difficulty: next.difficulty,
+      outcome,
+      reason: next.reason || 'unknown',
+    });
+  }
   if (next.self.mistakes > (previous?.self.mistakes ?? 0) && !reducedMotion.matches) {
     const index = next.self.board?.findIndex((value, i) =>
       value && !next.self.filled[i] && value !== previous?.self.board?.[i]);
@@ -203,9 +234,12 @@ function connect() {
         return;
       }
       pending = false;
+      pendingAction = null;
       if (!practiceSolution) showError(message.result ? '' : message.error);
     } else if (message.type === 'session') {
       const { code, name, token } = message;
+      if (pendingAction === 'create') track('Room Created', { difficulty });
+      pendingAction = null;
       saveSession({ code, name, token });
       $('name').value = name;
       saveNickname();
@@ -222,6 +256,7 @@ function connect() {
   });
   connection.addEventListener('close', (event) => {
     pending = false;
+    pendingAction = null;
     if (event.code === 4001) {
       superseded = true;
       state = null;
@@ -507,6 +542,7 @@ $('entry').addEventListener('submit', (event) => {
   if (!name) return showError('请输入昵称。');
   saveNickname();
   pending = send({ type: mode, name, difficulty, code: $('code').value.trim().toUpperCase() });
+  pendingAction = pending ? mode : null;
   render();
 });
 $('share').addEventListener('click', async () => {
