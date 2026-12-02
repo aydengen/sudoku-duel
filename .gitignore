@@ -1,4 +1,8 @@
 node_modules/
 dist/
+/public/index.html
+/public/sudoku.js
+/public/cloud-room.js
+/public/sw.js
 .wrangler/
 .dev.vars

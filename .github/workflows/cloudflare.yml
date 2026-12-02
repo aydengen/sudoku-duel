@@ -24,9 +24,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npm run build
-      - run: npx wrangler deploy --config cloudflare/wrangler.jsonc --dry-run --outdir ../.wrangler/worker-build
-      - run: npx wrangler pages functions build --outdir .wrangler/pages-build
+      - run: npx wrangler deploy --dry-run --outdir .wrangler/worker-build
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: check
@@ -42,6 +40,4 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npm run build
-      - run: npm run deploy:rooms
-      - run: npm run deploy:pages
+      - run: npx wrangler deploy

@@ -5,28 +5,28 @@ const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { execFileSync } = require('node:child_process');
 
-test('Pages output precaches theme startup, styles, and every local font dependency', () => {
+test('Worker assets precache theme startup, styles, and every local font dependency', () => {
   const root = join(__dirname, '..');
-  execFileSync(process.execPath, [join(root, 'build-pages.js')]);
-  const html = readFileSync(join(root, 'dist/index.html'), 'utf8');
-  const worker = readFileSync(join(root, 'dist/sw.js'), 'utf8');
+  execFileSync(process.execPath, [join(root, 'build-assets.js')]);
+  const html = readFileSync(join(root, 'public/index.html'), 'utf8');
+  const worker = readFileSync(join(root, 'public/sw.js'), 'utf8');
   const shell = JSON.parse(worker.match(/const shell = (.*);/)[1]);
   assert.ok(html.indexOf('src="./theme.js"') < html.indexOf('href="./style.css"'));
   assert.ok(html.includes('<script defer data-domain="sudoku.aydengen.com" src="https://tinytraffic.runio.cc.cd/js/script.js"></script>'));
   for (const name of ['theme.js', 'themes.css']) {
     assert.ok(shell.includes(name), name + ' must be available offline');
-    assert.ok(readFileSync(join(root, 'dist', name)).length > 0);
+    assert.ok(readFileSync(join(root, 'public', name)).length > 0);
   }
-  const css = readFileSync(join(root, 'dist/themes.css'), 'utf8');
+  const css = readFileSync(join(root, 'public/themes.css'), 'utf8');
   const fonts = [...css.matchAll(/url\('\.\/([^']+\.woff2)'\)/g)].map(match => match[1]);
   assert.ok(fonts.length > 0);
   for (const name of fonts) {
     assert.ok(shell.includes(name), name + ' must be available offline');
-    assert.equal(readFileSync(join(root, 'dist', name)).subarray(0, 4).toString(), 'wOF2');
+    assert.equal(readFileSync(join(root, 'public', name)).subarray(0, 4).toString(), 'wOF2');
   }
 });
 
-test('Pages worker precaches and serves only the scoped shell, and retires old versions', async () => {
+test('Service worker precaches and serves only the scoped shell, and retires old versions', async () => {
   const scope = 'https://example.com/sudoku-duel/';
   const name = 'sudoku-duel:' + scope + ':test';
   const old = 'sudoku-duel:' + scope + ':old';
@@ -63,7 +63,7 @@ test('Pages worker precaches and serves only the scoped shell, and retires old v
   let work;
   handlers.install({ waitUntil: (promise) => { work = promise; } });
   await work;
-  // A Pages index.html request redirects; never cache that response for Safari.
+  // An index.html request redirects; never cache that response for Safari.
   assert.deepEqual([...entries.keys()], [scope, scope + 'app.js']);
   handlers.activate({ waitUntil: (promise) => { work = promise; } });
   await work;
